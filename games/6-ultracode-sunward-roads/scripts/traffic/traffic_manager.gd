@@ -10,9 +10,12 @@ extends Node3D
 
 const LaneGraph := preload("res://scripts/traffic/lane_graph.gd")
 const TrafficVehicle := preload("res://scripts/traffic/traffic_vehicle.gd")
+const NodeControl := preload("res://scripts/city/node_control.gd")
 const AUDIO_SCRIPT := "res://scripts/audio/car_audio.gd"
 const EFFECTS_SCRIPT := "res://scripts/vehicle/car_effects.gd"
-const TYPE_IDS: Array[String] = ["hatch_small", "van_delivery", "lorry_box", "bus_coach", "tractor_farm", "pickup_work"]
+const CityTransit := preload("res://scripts/city/city_transit.gd")
+const TYPE_IDS: Array[String] = ["hatch_small", "van_delivery", "lorry_box", "bus_coach", "tractor_farm", "pickup_work",
+	"taxi_city", "bus_city", "garbage_truck"]
 
 const PHYSICS_IN := 150.0
 const PHYSICS_OUT := 175.0
@@ -35,6 +38,13 @@ const DESPAWN := 750.0
 const RECYCLE_DIST := 300.0
 const MAX_PHYSICS := 12
 const MAX_VEHICLES := 34
+## In the city (CityGen mask): target count at full density, cap and spawn / despawn ranges.
+const CITY_COUNT := 60.0
+const MAX_VEHICLES_CITY := 60
+const CITY_SPAWN_MIN := 150.0
+const CITY_SPAWN_MAX := 460.0
+const CITY_SPAWN_FAR := 380.0
+const CITY_DESPAWN := 540.0
 const MAX_PER_KM := 9.0
 const MAX_POOLED_VISUALS := 10
 const MAX_POOLED_CARS := 4
@@ -43,6 +53,8 @@ const TURN_CHANCE := 0.22
 const B_COMFORT := 2.6
 const B_MAX := 6.5
 const JUNCTION_CLEAR := 50.0
+## A vehicle waiting this long at a line, unseen and away from the player, is removed (and counted).
+const WATCHDOG_WAIT := 40.0
 const REGION_FACTOR: Array[float] = [1.0, 0.6, 0.55, 0.85]
 const NIGHT_FACTOR := 0.45
 const STRONG_IMPACT := 2.4
@@ -69,8 +81,31 @@ const LIGHT_FADE_BEGIN := 95.0
 const LIGHT_FADE_LENGTH := 45.0
 const PARKED_POI_KINDS: Array[String] = ["village", "harbour", "hamlet"]
 const PARKED_TYPES: Array[String] = ["hatch_small", "van_delivery", "pickup_work"]
+## Velmora: chance that a car on a two-lane approach wants a movement only the other lane offers (it changes lane
+## before the stop line), and the room it needs to do so (m before the line, plus speed x LC_TIME).
+const CITY_TURN_INTENT := 0.3
+const LC_MIN_DIST := 12.0
+const LC_TIME := 3.0
+## Bus line 1: buses kept on the loop while the player is in the city, spawn ranges, spacing between them.
+const LINE_BUSES := 2
+const LINE_SPAWN_MIN := 70.0
+const LINE_SPAWN_MAX := 460.0
+const LINE_SPACING := 180.0
+## City kerbside parking (data/city/city.json spots): share occupied, types and weights, near radius (own pooled
+## visual and box collider; farther ones are one coarse MultiMesh per type), far visibility.
+const CITY_PARK_SHARE := 0.5
+const CITY_PARK_TYPES := {"hatch_small": 1.0, "taxi_city": 0.18, "van_delivery": 0.32, "pickup_work": 0.3}
+const CITY_PARK_NEAR := 70.0
+const CITY_PARK_NEAR_OUT := 80.0
+const CITY_PARK_FAR := 480.0
 
 var graph: LaneGraph
+var _cityk: float = 0.0
+var _spawn_min: float = SPAWN_MIN
+var _spawn_max: float = SPAWN_MAX
+var _spawn_far: float = SPAWN_FAR_VISIBLE
+var _despawn_d: float = DESPAWN
+var node_ctl: NodeControl
 var types: Array[Resource] = []
 var vehicles: Array = []
 var stats: Dictionary = {}
@@ -131,11 +166,19 @@ var _kits: Dictionary = {}
 var _parked: Array[Dictionary] = []
 var _parked_bodies: Array[StaticBody3D] = []
 var _parked_timer: float = 0.0
+var transit: CityTransit
+var _line_ti: int = -1
+var _line_timer: float = 0.0
+## City parking: [{pos, basis, type, paint, mm (MultiMesh), idx, near: bool, vis, body}]; MultiMesh per type index.
+var city_parked: Array[Dictionary] = []
+var _city_mm: Dictionary = {}
+var _city_park_timer: float = 0.0
 var _promo_shape := BoxShape3D.new()
 var _promo_query := PhysicsShapeQueryParameters3D.new()
 var _counters := {"spawned": 0, "despawned": 0, "promotions": 0, "demotions": 0, "yield_waits": 0,
 	"give_way_entries": 0, "lane_changes": 0, "honks": 0, "hazards": 0, "recovered": 0, "wrecks_removed": 0,
-	"skipped_no_ground": 0, "promotion_blocked": 0, "slot_swaps": 0, "lead_cycle_ticks": 0, "shunts": 0, "recycled": 0, "made_way": 0}
+	"skipped_no_ground": 0, "promotion_blocked": 0, "slot_swaps": 0, "lead_cycle_ticks": 0, "shunts": 0, "recycled": 0, "made_way": 0, "watchdog": 0,
+	"turn_lane_changes": 0, "turn_intents_dropped": 0, "line_spawned": 0, "bus_stops": 0, "bus_stops_missed": 0, "bus_off_route": 0}
 
 
 func _ready() -> void:
@@ -183,12 +226,15 @@ func _ready() -> void:
 	graph.build(w.data.network)
 	print("[traffic] lane graph: %d lanes, %d connectors, %d junctions (%d ms)" % [graph.lanes.size(), graph.connectors.size(), graph.junctions.size(), Time.get_ticks_msec() - t0])
 	_build_safe_pieces(w)
+	node_ctl = NodeControl.new(self)
 	# Far-LOD meshes are merged once per model while the loading screen is up.
 	t0 = Time.get_ticks_msec()
 	for ti in types.size():
 		_visual_kit(ti)
 	print("[traffic] %d far-LOD vehicle meshes ready (%d ms)" % [_kits.size(), Time.get_ticks_msec() - t0])
 	_plan_parked(w)
+	_setup_transit(w)
+	_plan_city_parked(w)
 	_update_stats(0.0)
 
 
@@ -715,6 +761,14 @@ func _process(delta: float) -> void:
 	if _parked_timer <= 0.0:
 		_parked_timer = 0.5
 		_update_parked()
+	_city_park_timer -= delta
+	if _city_park_timer <= 0.0:
+		_city_park_timer = 0.25
+		_update_city_parked()
+	_line_timer -= delta
+	if _line_timer <= 0.0:
+		_line_timer = 1.0
+		_line_pass()
 	_update_physics_points()
 	if debug:
 		_prof["frames"] += 1
@@ -845,11 +899,49 @@ func _update_decision(v: TrafficVehicle) -> void:
 		var passed := sd < -0.5 and (not v.lane.road.loop or sd > -300.0)
 		if v.choice != null or not passed:
 			return
+	if v.line_ri >= 0 and transit.route[v.line_ri]["id"] != v.lane.road.id:
+		var ri := transit.index_of(v.lane.road.id)
+		if ri < 0:
+			# Off its route (only after a hand-made detour): an ordinary bus from now on, removed when unseen.
+			v.line_ri = -1
+			v.leaving = true
+			_counters["bus_off_route"] += 1
+		else:
+			v.line_ri = ri
 	v.decision = graph.next_decision(v.lane, v.s)
 	v.choice = null
 	v.go = false
+	if v.intent_lane != null and v.lane != v.intent_lane and (v.intent_lane as LaneGraph.Lane).road != v.lane.road:
+		v.intent_lane = null
+		v.intent_move = -1
 	if v.decision != null:
+		if v.intent_lane == null and v.line_ri < 0:
+			_roll_intent(v, v.decision)
 		v.choice = _choose(v, v.decision)
+
+
+## City nodes: some drivers on a two-lane approach want a movement that only the sibling lane offers (a left turn
+## from the kerb lane, a right turn from the inner one) and change lane for it well before the stop line.
+func _roll_intent(v: TrafficVehicle, d: LaneGraph.Decision) -> void:
+	if not d.mandatory or d.junction == null or d.junction.node.is_empty() or v.lane.siblings.is_empty():
+		return
+	if v.lane.sdist(v.s, d.at_s) < LC_MIN_DIST + v.speed * LC_TIME + 10.0 or _rng.randf() > CITY_TURN_INTENT:
+		return
+	var own := {}
+	for cn: LaneGraph.Connector in d.options:
+		own[cn.move] = true
+	for sib: LaneGraph.Lane in v.lane.siblings:
+		var sd := graph.next_decision(sib, v.s)
+		if sd == null or sd.junction != d.junction:
+			continue
+		var moves: Array = []
+		for cn2: LaneGraph.Connector in sd.options:
+			if not own.has(cn2.move) and _piece_safe(v.type_index, cn2.to_lane, cn2.to_s) and not moves.has(cn2.move):
+				moves.append(cn2.move)
+		if not moves.is_empty() and _piece_safe(v.type_index, sib, v.s):
+			v.intent_lane = sib
+			v.intent_move = moves[_rng.randi() % moves.size()]
+			return
 
 
 ## Turn (connector) or straight on (null) at decision d: only ways into lane pieces that are safe for v's type.
@@ -858,6 +950,19 @@ func _choose(v: TrafficVehicle, d: LaneGraph.Decision) -> LaneGraph.Connector:
 	for cn: LaneGraph.Connector in d.options:
 		if _piece_safe(v.type_index, cn.to_lane, cn.to_s):
 			opts.append(cn)
+	if v.line_ri >= 0:
+		# Line bus: the way onto the next street of its route.
+		var want: String = transit.route[transit.next_index(v.line_ri)]["id"]
+		for cn1: LaneGraph.Connector in opts:
+			if cn1.to_lane.road.id == want:
+				return cn1
+	if v.intent_lane == v.lane and v.intent_move >= 0:
+		var hits: Array = []
+		for cn3: LaneGraph.Connector in opts:
+			if cn3.move == v.intent_move:
+				hits.append(cn3)
+		if not hits.is_empty():
+			return hits[_rng.randi() % hits.size()]
 	var straight := not d.mandatory and _piece_safe(v.type_index, v.lane, v.lane.advance(d.at_s, 1.0))
 	if straight and (opts.is_empty() or _rng.randf() > TURN_CHANCE):
 		return null
@@ -878,6 +983,9 @@ func _plan(v: TrafficVehicle, delta: float) -> void:
 		return
 	var vt := minf(v.v_desired, v.curve_limit(B_COMFORT))
 	vt = minf(vt, _junction_limit(v, delta))
+	vt = minf(vt, node_ctl.next_signal_limit(v))
+	if v.line_ri >= 0:
+		vt = minf(vt, _stop_limit(v, delta))
 	if v.leaving and v.conn == null and v.choice == null and v.decision != null:
 		vt = minf(vt, sqrt(2.0 * B_COMFORT * maxf(v.lane.sdist(v.s, v.decision.at_s) - v.length * 0.5 - 1.0, 0.0)))
 	if v.conn == null and v.choice == null and not v.lane.road.loop:
@@ -908,10 +1016,37 @@ func _plan(v: TrafficVehicle, delta: float) -> void:
 		_player_reactions(v, delta)
 
 
+## Line bus: brakes to its next stop on the kerb lane, dwells there CityTransit.DWELL s, then heads for the next.
+func _stop_limit(v: TrafficVehicle, delta: float) -> float:
+	if v.stop_i < 0 or v.conn != null:
+		return INF
+	var st: Dictionary = transit.stops[v.stop_i]
+	if v.lane.road.id != st["road_id"] or v.lane.dir != int(st["dir"]):
+		return INF
+	var d := v.lane.sdist(v.s, float(st["s"]))
+	if v.dwell > 0.0 or (d < 2.5 and d > -3.0 and v.speed < 0.8):
+		v.dwell += delta
+		if v.dwell >= CityTransit.DWELL:
+			v.dwell = 0.0
+			v.stops_served += 1
+			_counters["bus_stops"] += 1
+			v.stop_i = (v.stop_i + 1) % transit.stops.size()
+			return INF
+		return 0.0
+	if d < -3.0:
+		# Overshot (a physics bus braking late): no reversing, the next stop it is.
+		_counters["bus_stops_missed"] += 1
+		v.stop_i = (v.stop_i + 1) % transit.stops.size()
+		return INF
+	return node_ctl._stop_v(v, d - 0.3, B_COMFORT)
+
+
 func _junction_limit(v: TrafficVehicle, delta: float) -> float:
 	if v.conn != null or v.choice == null or v.decision == null:
 		return INF
 	var cn := v.choice
+	if cn.yield_mode == LaneGraph.Yield.NODE:
+		return node_ctl.limit(v, cn, v.lane.sdist(v.s, v.decision.at_s), delta)
 	if cn.yield_mode == LaneGraph.Yield.NONE:
 		return INF
 	var d := v.lane.sdist(v.s, v.decision.at_s)
@@ -950,7 +1085,9 @@ func _junction_clear(cn: LaneGraph.Connector, v: TrafficVehicle) -> bool:
 	var t_clear := sqrt(2.0 * cn.length / maxf(float(v.data.accel), 0.5)) + 1.5
 	if cn.yield_mode == LaneGraph.Yield.ONCOMING:
 		t_clear = cn.length / maxf(v.speed, 3.0) + 1.5
-	t_clear *= lerpf(1.0, 0.6, patience)
+	if not j.parent.city:
+		# (not onto a city roundabout's circle: a patient driver there cut in 13 m ahead of a circulating taxi)
+		t_clear *= lerpf(1.0, 0.6, patience)
 	for pl: LaneGraph.Lane in j.parent_lanes:
 		if cn.yield_mode == LaneGraph.Yield.ONCOMING and pl.dir == cn.from_lane.dir:
 			continue
@@ -996,7 +1133,8 @@ func _entering_junction(j: LaneGraph.Junction, car: CarController, range_m: floa
 	rel.y = 0.0
 	var dist := rel.length()
 	if dist < j.radius + 3.0:
-		return true
+		# (a car standing at the kerb just outside the box does not hold the junction for ever)
+		return dist < j.radius or car.linear_velocity.length() > 0.5
 	var vr := car.linear_velocity.dot(rel / maxf(dist, 0.01))
 	return vr > 1.0 and dist < maxf(range_m + 5.0, vr * 4.5 + j.radius)
 
@@ -1190,7 +1328,10 @@ func _probe(v: TrafficVehicle, pos: Vector3, vel: Vector3, half_len: float, half
 
 func _try_lane_change(v: TrafficVehicle, delta: float) -> void:
 	v.lane_change_t -= delta
-	if v.lane_change_t > 0.0 or v.conn != null or v.lane.siblings.is_empty():
+	if v.lane_change_t > 0.0 or v.conn != null or v.lane.siblings.is_empty() or v.line_ri >= 0:
+		return
+	if v.intent_lane != null and v.intent_lane != v.lane:
+		_intent_lane_change(v)
 		return
 	v.lane_change_t = 1.0
 	# Pulls out from (near) standstill only round a stopped car that is not traffic queueing on the lane graph
@@ -1226,6 +1367,31 @@ func _try_lane_change(v: TrafficVehicle, delta: float) -> void:
 		_counters["lane_changes"] += 1
 
 
+## Turn intent (see _roll_intent): moves into the sibling lane when it has room, at any speed (also from a queue),
+## but not later than LC_MIN_DIST + speed x LC_TIME before the stop line; too late, it takes what its lane offers.
+func _intent_lane_change(v: TrafficVehicle) -> void:
+	v.lane_change_t = 0.4
+	var target: LaneGraph.Lane = v.intent_lane
+	var d := v.lane.sdist(v.s, v.decision.at_s) if v.decision != null else INF
+	if d < LC_MIN_DIST + v.speed * LC_TIME or not _piece_safe(v.type_index, target, v.s):
+		v.intent_lane = null
+		v.intent_move = -1
+		_counters["turn_intents_dropped"] += 1
+		return
+	# rolling only: no sideways creep out of a standing queue
+	if absf(v.off - v.lane.offset) > 0.2 or v.speed < 2.0:
+		return
+	if not _lane_clear(target, v, 6.0 + v.length + v.speed * 0.8, 4.0 + v.length * 0.5 + v.speed * 0.5):
+		return
+	v.prev_lane = v.lane
+	v.lane = target
+	v.decision = null
+	v.choice = null
+	v.lane_change_t = 4.0
+	_counters["lane_changes"] += 1
+	_counters["turn_lane_changes"] += 1
+
+
 ## Lead is a probed obstacle (player, AI car, crashed car: lead_uid < 0) standing close ahead.
 static func _behind_stopped_obstacle(v: TrafficVehicle) -> bool:
 	return v.lead_uid < 0 and v.lead_gap < 40.0 and v.lead_speed < 1.0
@@ -1237,6 +1403,13 @@ func _lane_clear(lane: LaneGraph.Lane, v: TrafficVehicle, behind: float, ahead: 
 	for w: TrafficVehicle in _occ_lane.get(lane.id, _empty):
 		if w != v and not _room(lane.sdist(v.s, w.s), w.speed, v.speed, behind, ahead):
 			return false
+	# Vehicles still on a turn into that lane (a car changing lanes just out of a city box cut in front of one).
+	for cn: LaneGraph.Connector in _busy_conns:
+		if cn.to_lane != lane:
+			continue
+		for w2: TrafficVehicle in _occ_conn[cn.id]:
+			if w2 != v and not _room(lane.sdist(v.s, cn.to_s) - (cn.length - w2.c), w2.speed, v.speed, behind, ahead):
+				return false
 	if not _car_clear(lane, v, Game.player_car, behind, ahead):
 		return false
 	for o in _ai_cars:
@@ -1290,6 +1463,10 @@ func _player_reactions(v: TrafficVehicle, delta: float) -> void:
 func _move_kinematic(v: TrafficVehicle, delta: float) -> void:
 	var err := v.v_target - v.speed
 	var a := clampf(err * 1.3, -B_MAX, float(v.data.accel))
+	if v.v_target < 0.05 and v.speed > 0.0:
+		# Asked to stand: the last metre is braked at a steady rate instead of the proportional controller's
+		# exponential tail, which crept on at walking pace past a stop line.
+		a = minf(a, -1.8)
 	v.accel_now = a
 	v.speed = maxf(v.speed + a * delta, 0.0)
 	if v.lead_gap < 0.3:
@@ -1478,11 +1655,39 @@ func _debug_impact_probe(pos: Vector3) -> void:
 	print("[traffic]   bodies at impact point %s: %s" % [str(pos.snapped(Vector3.ONE * 0.01)), str(names)])
 
 
+## Last hazards (crashes, stalls): one line each, for the tests and the debug overlay.
+var hazard_log: Array = []
+
+
+func _touch_names(v: TrafficVehicle) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for b in v.car.get_colliding_bodies():
+		var nm := String((b as Node).name)
+		if nm.begins_with("SettlementCol") and b.get_parent() != null and "items" in b.get_parent():
+			# (which prop: the nearest settlement item to the car)
+			var best := ""
+			var bd := 12.0
+			for it: Dictionary in b.get_parent().items:
+				var dd := (it["xf"] as Transform3D).origin.distance_to(v.position)
+				if dd < bd:
+					bd = dd
+					best = "%s@%s" % [it["name"], str((it["xf"] as Transform3D).origin.round())]
+			nm += " (" + best + ")"
+		out.append(nm)
+	return out
+
+
 func _start_hazard(v: TrafficVehicle, wrecked: bool, reason: String, brake := 0.5) -> void:
 	if v.hazard:
 		return
 	v.hazard_brake = brake
 	v.shaken_t = 0.0
+	# (a short record for the tests, kept without the debug flood)
+	hazard_log.append("#%d %s %s at %s on %s, %.0f km/h, %.0f m from player%s" % [v.uid, v.data.id, reason, str(v.position.round()),
+		v.conn.junction.node_id + " box" if v.conn != null else v.lane.road.id, v.speed * 3.6, v.position.distance_to(_player_pos),
+		(", touching " + ", ".join(_touch_names(v))) if v.car != null else ""])
+	if hazard_log.size() > 50:
+		hazard_log.pop_front()
 	if debug:
 		var rel := _player_pos - v.position
 		print("[traffic] hazard #%d %s: %s at %s (%.0f m from player, player %.1f m %s, lateral %.1f, player %.0f km/h, car %.0f km/h, lead %.1f m%s)" % [
@@ -1554,14 +1759,18 @@ func _update_lod() -> void:
 	var phys: Array = []
 	for v: TrafficVehicle in vehicles:
 		var d := v.position.distance_to(_player_pos)
+		# Buses and lorries keep to the exact path in the city (solid kinematic bodies): a physics coach swung
+		# wide on the tight turns of the city boxes and onto the corner posts.
+		var long_city := v.length > 7.5 and (v.lane.road.city if v.conn == null else (not v.conn.junction.node.is_empty()
+			or v.conn.to_lane.road.city))
 		if v.mode == TrafficVehicle.Mode.PHYSICS:
-			if not v.hazard and d > PHYSICS_OUT:
+			if not v.hazard and (d > PHYSICS_OUT or long_city):
 				_to_kinematic(v)
 			else:
 				n_phys += 1
 				if not v.hazard:
 					phys.append([d, v])
-		elif d < PHYSICS_IN:
+		elif d < PHYSICS_IN and not long_city:
 			near.append([d, v])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	phys.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
@@ -1579,11 +1788,14 @@ func _update_lod() -> void:
 		if _to_physics(item[1]):
 			n_phys += 1
 	# Kinematic vehicles near the player stay solid: the ones without a slot, blocked promotions, demotions.
+	# (taken 15 m early and released 30 m late: the pass runs every 0.2 s, and a car closing at 75 m/s or one
+	# spawned between passes is solid before it is within KIN_SOLID_DIST)
 	for v2: TrafficVehicle in vehicles:
-		var solid := v2.mode == TrafficVehicle.Mode.KINEMATIC and v2.position.distance_squared_to(_player_pos) < KIN_SOLID_DIST * KIN_SOLID_DIST
-		if solid and v2.body == null:
+		var d2 := v2.position.distance_squared_to(_player_pos)
+		var kin := v2.mode == TrafficVehicle.Mode.KINEMATIC
+		if kin and v2.body == null and d2 < (KIN_SOLID_DIST + 15.0) * (KIN_SOLID_DIST + 15.0):
 			_take_body(v2)
-		elif not solid and v2.body != null:
+		elif v2.body != null and (not kin or d2 > (KIN_SOLID_DIST + 30.0) * (KIN_SOLID_DIST + 30.0)):
 			_release_body(v2)
 
 
@@ -1685,10 +1897,17 @@ func _update_target() -> void:
 	var night := _night_amount(Game.get_time_of_day())
 	_night = Game.env.is_night() if Game.env != null and Game.env.has_method("is_night") else night > 0.5
 	var tf := lerpf(1.0, NIGHT_FACTOR, night)
-	_road_km = graph.road_km_near(_player_pos, SPAWN_MAX)
 	var dens := effective_density()
+	_road_km = graph.road_km_near(_player_pos, SPAWN_MAX)
 	var want := dens * BASE_COUNT * rf * tf
-	_target = mini(int(round(minf(want, _road_km * MAX_PER_KM))), MAX_VEHICLES)
+	# Velmora: denser and closer (short blocks, buildings hide the spawns).
+	_cityk = clampf((w.data.city_at(_player_pos.x, _player_pos.z).r - 0.2) / 0.6, 0.0, 1.0)
+	want = lerpf(want, dens * CITY_COUNT * tf, _cityk)
+	_spawn_min = lerpf(SPAWN_MIN, CITY_SPAWN_MIN, _cityk)
+	_spawn_max = lerpf(SPAWN_MAX, CITY_SPAWN_MAX, _cityk)
+	_spawn_far = lerpf(SPAWN_FAR_VISIBLE, CITY_SPAWN_FAR, _cityk)
+	_despawn_d = lerpf(DESPAWN, CITY_DESPAWN, _cityk)
+	_target = mini(int(round(minf(want, _road_km * MAX_PER_KM))), int(round(lerpf(MAX_VEHICLES, MAX_VEHICLES_CITY, _cityk))))
 	if dens > 0.0 and _road_km > 0.3:
 		_target = maxi(_target, 3)
 	_update_spawn_cells()
@@ -1740,13 +1959,13 @@ func _spawn_pass() -> void:
 
 ## Spawn sampling, rebuilt each second: the 100 m cells around the player weighted by lane length (a 2+2-lane
 ## road gets twice the share of a 1+1 road per metre), cells ahead of a moving player three times as much.
-## [cumulative weight, cell] for a fill (from 60 m) and for normal spawns (from SPAWN_MIN).
+## [cumulative weight, cell] for a fill (from 60 m) and for normal spawns (from _spawn_min).
 func _update_spawn_cells() -> void:
 	_spawn_cells_fill.clear()
 	_spawn_cells.clear()
 	var g := LaneGraph.GRID
 	var c := Vector2i(floori(_player_pos.x / g), floori(_player_pos.z / g))
-	var n := int(ceil(SPAWN_MAX / g)) + 1
+	var n := int(ceil(_spawn_max / g)) + 1
 	var hv := Vector2(_player_vel.x, _player_vel.z)
 	var moving := hv.length() > 8.0
 	var hdir := hv.normalized() if moving else Vector2.ZERO
@@ -1760,13 +1979,13 @@ func _update_spawn_cells() -> void:
 				continue
 			var rel := Vector2((k.x + 0.5) * g - _player_pos.x, (k.y + 0.5) * g - _player_pos.z)
 			var dist := rel.length()
-			if dist > SPAWN_MAX + g * 0.71:
+			if dist > _spawn_max + g * 0.71:
 				continue
 			if moving:
 				wgt *= 1.0 + 2.0 * maxf(rel.normalized().dot(hdir), 0.0)
 			tot_f += wgt
 			_spawn_cells_fill.append([tot_f, k])
-			if dist + g * 0.71 >= SPAWN_MIN:
+			if dist + g * 0.71 >= _spawn_min:
 				tot += wgt
 				_spawn_cells.append([tot, k])
 
@@ -1785,7 +2004,7 @@ func _pick_cell(cells: Array) -> Vector2i:
 
 
 func _try_spawn(filling: bool) -> bool:
-	var dmin := 60.0 if filling else SPAWN_MIN
+	var dmin := 60.0 if filling else _spawn_min
 	var cells := _spawn_cells_fill if filling else _spawn_cells
 	if cells.is_empty():
 		return false
@@ -1808,12 +2027,14 @@ func _try_spawn(filling: bool) -> bool:
 	var lane: LaneGraph.Lane = _weighted(lanes)
 	var lp := lane.point(s, lane.offset)
 	var dp := _flat(lp).distance_to(_flat(_player_pos))
-	if dp < dmin or dp > SPAWN_MAX:
+	if dp < dmin or dp > _spawn_max:
 		return false
 	for j: LaneGraph.Junction in graph.junctions:
-		if j.center.distance_squared_to(lp) < 14400.0:
+		# Not where someone is about to give way (city blocks are short: only clear of the node box there).
+		var jr := 120.0 if j.node.is_empty() and not (j.child.city and j.parent.city) else j.radius + 14.0
+		if j.center.distance_squared_to(lp) < jr * jr:
 			return false
-	if _in_view(lp) and not (dp > SPAWN_FAR_VISIBLE or _occluded(lp) or (filling and dp > 120.0)):
+	if _in_view(lp) and not (dp > _spawn_far or _occluded(lp) or (filling and dp > 120.0)):
 		return false
 	for w2: TrafficVehicle in vehicles:
 		if w2.position.distance_to(lp) < 30.0:
@@ -1822,15 +2043,28 @@ func _try_spawn(filling: bool) -> bool:
 		if absf(lane.sdist(s, w3.s)) < 45.0:
 			return false
 	var region := (Game.world as World).data.region_at(lp.x, lp.z)
-	var ti := _pick_type(road.cls, region, lane, s)
+	var ti := _pick_type(road.cls, region, lane, s, lp)
 	if ti < 0:
 		return false
 	var v := _new_vehicle(ti, lane, s)
 	_find_leader(v)
 	if v.lead_gap < INF:
 		v.speed = minf(v.speed, RoadFollower.follow_speed(v.lead_gap, v.lead_speed, v.speed, v.time_gap))
+	_spawn_node_speed(v)
 	_occ_add(_occ_lane, lane.id, v)
 	return true
+
+
+## A city node a block ahead of a spawn: the vehicle starts slow enough to stop at its line (a red light 20 m
+## ahead of a car placed at cruising speed was run).
+func _spawn_node_speed(v: TrafficVehicle) -> void:
+	var dn: LaneGraph.Decision = graph.next_decision(v.lane, v.s)
+	if dn == null or dn.junction == null or dn.junction.node.is_empty():
+		return
+	var room := v.lane.sdist(v.s, dn.at_s) - v.length * 0.5 - 0.8
+	if room > 60.0:
+		return
+	v.speed = minf(v.speed, sqrt(2.0 * B_COMFORT * maxf(room, 0.0)))
 
 
 func _weighted(items: Array) -> Variant:
@@ -1845,11 +2079,14 @@ func _weighted(items: Array) -> Variant:
 	return items[items.size() - 1][1]
 
 
-func _pick_type(cls: int, region: int, lane: LaneGraph.Lane, s: float) -> int:
+func _pick_type(cls: int, region: int, lane: LaneGraph.Lane, s: float, at := Vector3.ZERO) -> int:
 	var items: Array = []
+	# city streets: district mix (taxis downtown, refuse trucks in the yards...)
+	var dist := String(CityLayout.district_at(Vector2(at.x, at.z)).get("id", "")) if cls >= CityLayout.AVE else ""
 	for i in types.size():
-		if types[i].allows(cls, region) and _piece_safe(i, lane, s):
-			items.append([float(types[i].spawn_weight), i])
+		var wgt := float(types[i].spawn_weight) * float((types[i].district_weights as Dictionary).get(dist, 1.0))
+		if wgt > 0.0 and types[i].allows(cls, region) and _piece_safe(i, lane, s):
+			items.append([wgt, i])
 	if items.is_empty():
 		return -1
 	return int(_weighted(items))
@@ -1889,6 +2126,8 @@ func _new_vehicle(ti: int, lane: LaneGraph.Lane, s: float) -> TrafficVehicle:
 	v.heading = -xf.basis.z
 	vehicles.append(v)
 	_counters["spawned"] += 1
+	if v.mode == TrafficVehicle.Mode.KINEMATIC and v.position.distance_to(_player_pos) < KIN_SOLID_DIST + 15.0:
+		_take_body(v)   # (city spawns come as close as 90 m: solid from the first frame, not the next LOD pass)
 	return v
 
 
@@ -1898,16 +2137,16 @@ func _despawn_pass() -> void:
 	for i in range(vehicles.size() - 1, -1, -1):
 		var v: TrafficVehicle = vehicles[i]
 		var d := v.position.distance_to(_player_pos)
-		var kill := d > DESPAWN
+		var kill := d > _despawn_d
 		if not kill and v.hazard:
 			kill = (v.wreck and v.unseen_t > 6.0) or (d > PHYSICS_OUT and v.unseen_t > 2.0)
 			if kill and v.wreck:
 				_counters["wrecks_removed"] += 1
 		var behind := (v.position - _player_pos).dot(_cam_fwd) < 0.0
-		if not kill and over and d > 350.0 and v.unseen_t > 1.0 and behind:
+		if not kill and over and d > 350.0 and v.unseen_t > 1.0 and behind and v.line_ri < 0:
 			kill = true
 			over = vehicles.size() - 1 > _target
-		if not kill and moving and _recycle_t <= 0.0 and d > RECYCLE_DIST and v.unseen_t > 2.0 and behind:
+		if not kill and moving and _recycle_t <= 0.0 and d > RECYCLE_DIST and v.unseen_t > 2.0 and behind and v.line_ri < 0:
 			# Left behind a moving player and not catching up: its slot is worth more ahead (the spawn pass
 			# weights the road ahead), or the budget sits in cars nobody will see again.
 			var closing := (v.heading * v.speed - _player_vel).dot((_player_pos - v.position).normalized())
@@ -1919,6 +2158,11 @@ func _despawn_pass() -> void:
 			kill = true
 		if not kill and v.leaving and v.unseen_t > 1.0 and (d > 60.0 or v.speed < 0.5):
 			kill = true
+		if not kill and v.wait_t > WATCHDOG_WAIT and d > 150.0 and v.unseen_t > 1.0:
+			# Last resort against a jam nobody can resolve (the node rules should never let one form).
+			kill = true
+			_counters["watchdog"] += 1
+			push_warning("[traffic] watchdog removed vehicle %d waiting %.0f s on %s" % [v.uid, v.wait_t, v.lane.road.id])
 		if kill:
 			_despawn(v, i)
 
@@ -2061,6 +2305,328 @@ func _spawn_parked(slot: Dictionary) -> void:
 	slot["body"] = body
 
 
+# ----------------------------------------------------------------- Velmora bus line 1
+
+func _setup_transit(w: World) -> void:
+	for ti in types.size():
+		if types[ti].id == "bus_city":
+			_line_ti = ti
+	if _line_ti < 0:
+		return
+	transit = CityTransit.new()
+	if not transit.build(w.data.network):
+		transit = null
+		_line_ti = -1
+		return
+	print("[traffic] bus %s: %d streets, %d stops" % [transit.line_name, transit.route.size(), transit.stops.size()])
+
+
+func line_buses() -> Array:
+	var out: Array = []
+	for v: TrafficVehicle in vehicles:
+		if v.line_ri >= 0:
+			out.append(v)
+	return out
+
+
+## Keeps LINE_BUSES buses on the loop while the player is in the city: spawned on the kerb lane of a route street,
+## LINE_SPAWN_MIN..MAX from the player and out of sight like any spawn, LINE_SPACING from the other line buses.
+func _line_pass() -> void:
+	if transit == null or effective_density() <= 0.0 or _cityk <= 0.0:
+		return
+	var buses := line_buses()
+	if buses.size() >= LINE_BUSES:
+		return
+	for attempt in 6:
+		var ri := _rng.randi() % transit.route.size()
+		if _spawn_line_bus(ri, buses, false) != null:
+			return
+
+
+## One line bus on route street ri at a random point (or `at_s` >= 0); `force` skips the view / distance rules
+## (tests). Returns the vehicle or null.
+func _spawn_line_bus(ri: int, others: Array, force: bool, at_s := -1.0) -> TrafficVehicle:
+	var rd: Dictionary = transit.route[ri]
+	var road: RoadNetwork.Road = rd["road"]
+	var lane: LaneGraph.Lane = null
+	for l: LaneGraph.Lane in graph.lanes_of(road):
+		if l.dir == int(rd["dir"]) and l.outer and not l.dead_end:
+			lane = l
+	if lane == null or road.length < 30.0:
+		return null
+	var s := at_s if at_s >= 0.0 else _rng.randf_range(15.0, road.length - 15.0)
+	if lane.ahead(lane.s_begin, s) < 8.0 or lane.remaining(s) < 14.0:
+		return null
+	var lp := lane.point(s, lane.offset)
+	var dp := _flat(lp).distance_to(_flat(_player_pos))
+	if not force:
+		if dp < LINE_SPAWN_MIN or dp > LINE_SPAWN_MAX:
+			return null
+		if _in_view(lp) and not (dp > _spawn_far or _occluded(lp)):
+			return null
+		for b: TrafficVehicle in others:
+			if b.position.distance_to(lp) < LINE_SPACING:
+				return null
+	for w2: TrafficVehicle in vehicles:
+		if w2.position.distance_to(lp) < 18.0:
+			return null
+	if not _piece_safe(_line_ti, lane, s):
+		return null
+	var v := _new_vehicle(_line_ti, lane, s)
+	v.line_ri = ri
+	v.stop_i = transit.next_stop(ri, s, 30.0)   # (a stop closer than that is past braking distance at spawn speed)
+	_find_leader(v)
+	if v.lead_gap < INF:
+		v.speed = minf(v.speed, RoadFollower.follow_speed(v.lead_gap, v.lead_speed, v.speed, v.time_gap))
+	_spawn_node_speed(v)
+	_occ_add(_occ_lane, lane.id, v)
+	_counters["line_spawned"] += 1
+	return v
+
+
+# ----------------------------------------------------------------- Velmora kerbside parking
+
+## data/city/city.json parking spots: CITY_PARK_SHARE of them taken (fixed seed, mixed types and paints), none in
+## front of a bus stop. Far: one coarse MultiMesh per (type, 250 m cell) with the paint per instance; within
+## CITY_PARK_NEAR the car gets the pooled traffic visual and a box collider (layer 4) and leaves the MultiMesh.
+func _plan_city_parked(w: World) -> void:
+	if not FileAccess.file_exists(CITY_DATA):
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(CITY_DATA))
+	if not d is Dictionary:
+		return
+	var spots: Array = (d as Dictionary).get("parking", [])
+	var kinds: Array = []
+	var total := 0.0
+	for ti in types.size():
+		if CITY_PARK_TYPES.has(String(types[ti].id)) and not _models[ti]["placeholder"]:
+			total += float(CITY_PARK_TYPES[types[ti].id])
+			kinds.append([total, ti])
+	if kinds.is_empty() or spots.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150
+	var cells := {}
+	var skipped_stop := 0
+	for sp: Dictionary in spots:
+		var roll := rng.randf()
+		var pick := rng.randf() * total
+		var pr := rng.randi()
+		var shade := rng.randf_range(-0.08, 0.08)
+		if roll >= CITY_PARK_SHARE:
+			continue
+		var r := w.data.network.get_road(String(sp["road"]))
+		if r == null:
+			continue
+		var s := float(sp["s"])
+		var side := int(sp["side"])
+		var off := r.width * 0.5 - 0.3 - r.park * 0.5
+		var xf := TrafficVehicle.road_transform(r, s, off * side, side)
+		if transit != null and transit.near_stop(xf.origin, CityTransit.STOP_CLEAR):
+			skipped_stop += 1
+			continue
+		var ti: int = kinds[kinds.size() - 1][1]
+		for k: Array in kinds:
+			if pick <= float(k[0]):
+				ti = k[1]
+				break
+		var t := types[ti]
+		var pk: String = t.paints[pr % t.paints.size()] if not t.paints.is_empty() else "white"
+		var col: Color = Game.PAINT_COLORS.get(pk, Color.WHITE)
+		col = col.lightened(shade) if shade > 0.0 else col.darkened(-shade)
+		var cell := Vector2i(floori(xf.origin.x / 250.0), floori(xf.origin.z / 250.0))
+		var key := Vector3i(ti, cell.x, cell.y)
+		if not cells.has(key):
+			cells[key] = []
+		var slot := {"pos": xf.origin, "basis": xf.basis, "type": ti, "near": false,
+			"paint": {"color": col, "finish": 0, "stripes": 0}}
+		(cells[key] as Array).append(slot)
+		city_parked.append(slot)
+	var mat := ShaderMaterial.new()
+	mat.shader = Shader.new()
+	mat.shader.code = PARKED_FAR_SHADER
+	for key2: Vector3i in cells:
+		var arr: Array = cells[key2]
+		var mesh := _coarse_mesh(key2.x, mat)
+		if mesh == null:
+			continue
+		var centre := Vector3.ZERO
+		for sl: Dictionary in arr:
+			centre += sl["pos"]
+		centre /= arr.size()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = arr.size()
+		for i in arr.size():
+			var sl2: Dictionary = arr[i]
+			sl2["mm"] = mm
+			sl2["idx"] = i
+			sl2["local"] = Transform3D(sl2["basis"], (sl2["pos"] as Vector3) - centre)
+			mm.set_instance_transform(i, sl2["local"])
+			var c2: Color = (sl2["paint"]["color"] as Color).srgb_to_linear()
+			mm.set_instance_custom_data(i, Color(c2.r, c2.g, c2.b, 1.0))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "CityParked_%s_%d_%d" % [types[key2.x].id, key2.y, key2.z]
+		mmi.multimesh = mm
+		mmi.position = centre
+		mmi.visibility_range_end = CITY_PARK_FAR
+		mmi.visibility_range_end_margin = 20.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		add_child(mmi)
+		_city_mm[key2] = mmi
+	print("[traffic] city parking: %d of %d spots taken (%d kept clear at bus stops), %d MultiMeshes" % [
+		city_parked.size(), spots.size(), skipped_stop, _city_mm.size()])
+
+
+const CITY_DATA := "res://data/city/city.json"
+## Far parked cars: vertex colour = baked material colour, alpha 1 marks paint (taken from the instance data).
+const PARKED_FAR_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+varying vec3 v_col;
+varying float v_paint;
+void vertex() {
+	v_col = mix(COLOR.rgb, INSTANCE_CUSTOM.rgb, COLOR.a);
+	v_paint = COLOR.a;
+}
+void fragment() {
+	ALBEDO = v_col;
+	ROUGHNESS = mix(0.6, 0.28, v_paint);
+	SPECULAR = 0.5;
+}
+"""
+
+
+## One-surface coarse copy of a type's merged traffic mesh for the far parked MultiMeshes: every surface at a
+## simplified LOD (about an eighth of its triangles), its material colour baked into the vertex colour.
+func _coarse_mesh(ti: int, mat: Material) -> ArrayMesh:
+	var kit := _visual_kit(ti)
+	if kit.has("coarse"):
+		return kit["coarse"]
+	var src: Mesh = kit["mesh"]
+	var im := ImporterMesh.new()
+	for i in src.get_surface_count():
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(i), [], {}, src.surface_get_material(i))
+	im.generate_lods(25.0, 60.0, [])
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for i in im.get_surface_count():
+		var arrays := im.get_surface_arrays(i)
+		var full: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		if v.is_empty():
+			continue
+		if full.is_empty():
+			full = PackedInt32Array(range(v.size()))
+		var use := full
+		var want := maxi(int(full.size() * 0.12), 36)
+		for l in im.get_surface_lod_count(i):
+			var li := im.get_surface_lod_indices(i, l)
+			if li.size() >= want and li.size() < use.size():
+				use = li
+		var m := im.get_surface_material(i)
+		var c := Color(0.06, 0.065, 0.075, 0.0)
+		if (kit["paint"] as Array).has(i):
+			c = Color(1, 1, 1, 1)
+		elif m is StandardMaterial3D:
+			var a := (m as StandardMaterial3D).albedo_color.srgb_to_linear()
+			c = Color(a.r, a.g, a.b, 0.0)
+			if (m as StandardMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				c = Color(0.03, 0.035, 0.04, 0.0)
+		var base := verts.size()
+		verts.append_array(v)
+		norms.append_array(n if n.size() == v.size() else PackedVector3Array())
+		if n.size() != v.size():
+			for _k in v.size():
+				norms.append(Vector3.UP)
+		for _k2 in v.size():
+			cols.append(c)
+		for q in use:
+			idx.append(base + q)
+	if verts.is_empty():
+		return null
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = idx
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	out.surface_set_material(0, mat)
+	kit["coarse"] = out
+	print("[traffic] coarse parked mesh %s: %d tris (full %d)" % [types[ti].id, idx.size() / 3, _tri_count(src)])
+	return out
+
+
+static func _tri_count(m: Mesh) -> int:
+	var n := 0
+	for i in m.get_surface_count():
+		var a := m.surface_get_arrays(i)
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		n += (ix.size() if not ix.is_empty() else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	return n
+
+
+func _update_city_parked() -> void:
+	for slot: Dictionary in city_parked:
+		var d := (slot["pos"] as Vector3).distance_to(_player_pos)
+		if not slot["near"] and d < CITY_PARK_NEAR:
+			_city_park_near(slot, true)
+		elif slot["near"] and d > CITY_PARK_NEAR_OUT:
+			_city_park_near(slot, false)
+
+
+func _city_park_near(slot: Dictionary, on: bool) -> void:
+	var ti: int = slot["type"]
+	var mm: MultiMesh = slot.get("mm")
+	if on:
+		var xf := Transform3D(slot["basis"], slot["pos"])
+		var vis := _take_visual(ti, slot["paint"])
+		vis.transform = xf
+		var body: StaticBody3D = _parked_bodies.pop_back() if not _parked_bodies.is_empty() else null
+		if body == null:
+			body = StaticBody3D.new()
+			body.collision_layer = 4
+			body.collision_mask = 0
+			var cs := CollisionShape3D.new()
+			cs.shape = BoxShape3D.new()
+			body.add_child(cs)
+			add_child(body)
+		var cs2 := body.get_child(0) as CollisionShape3D
+		cs2.disabled = false
+		(cs2.shape as BoxShape3D).size = Vector3(float(_models[ti]["width"]) * 0.92, 1.0, float(_models[ti]["length"]) * 0.95)
+		body.transform = _body_transform(xf)
+		slot["vis"] = vis
+		slot["body"] = body
+		slot["near"] = true
+		if mm != null:
+			mm.set_instance_transform(slot["idx"], Transform3D(Basis.from_scale(Vector3.ZERO), (slot["local"] as Transform3D).origin))
+	else:
+		_release_visual(ti, slot["vis"])
+		var b: StaticBody3D = slot["body"]
+		(b.get_child(0) as CollisionShape3D).disabled = true
+		_parked_bodies.append(b)
+		slot.erase("vis")
+		slot.erase("body")
+		slot["near"] = false
+		if mm != null:
+			mm.set_instance_transform(slot["idx"], slot["local"])
+
+
+func _city_parked_near_count() -> int:
+	var n := 0
+	for slot: Dictionary in city_parked:
+		if slot["near"]:
+			n += 1
+	return n
+
+
 # ----------------------------------------------------------------- view helpers
 
 func _camera() -> Camera3D:
@@ -2172,6 +2738,7 @@ func _update_stats(ms: float) -> void:
 		"min_gap_m": snappedf(min_gap, 0.1) if min_gap < INF else -1.0, "close_followers": close,
 		"pool_visuals": pool_v, "pool_cars": pool_c, "update_ms": snappedf(ms, 0.01), "types": by_type,
 		"placeholder_models": _placeholder_count(), "parked": _parked_count(),
+		"city_parked": city_parked.size(), "city_parked_near": _city_parked_near_count(), "line_buses": line_buses().size(),
 	}
 	stats.merge(_counters)
 

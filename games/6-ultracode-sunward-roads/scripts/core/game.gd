@@ -47,6 +47,7 @@ const PAINT_COLORS := {
 var main: Node
 var world: Node
 var env: Node
+var city: Node             # scripts/city/city.gd (Velmora: signals, buildings, lights); null without the open world
 var traffic: Node
 var pedestrians: Node
 var activities: Node

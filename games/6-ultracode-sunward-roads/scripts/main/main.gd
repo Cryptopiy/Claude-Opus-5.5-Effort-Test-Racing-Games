@@ -4,6 +4,7 @@ extends Node3D
 ## Command-line QA hooks (after "--"): --qa=<scenario> handled by QaDirector.
 
 const ENV_SCRIPT := "res://scripts/env/environment_controller.gd"
+const CITY_SCRIPT := "res://scripts/city/city.gd"
 const TRAFFIC_SCRIPT := "res://scripts/traffic/traffic_manager.gd"
 const PEDESTRIANS_SCRIPT := "res://scripts/pedestrians/pedestrian_manager.gd"
 const ACTIVITIES_SCRIPT := "res://scripts/activities/activity_manager.gd"
@@ -49,6 +50,8 @@ func _ready() -> void:
 	_build_environment()
 	_add_optional(DRESSING_SCRIPT, "Dressing", self, func(n: Node) -> void: Game.set_meta(&"dressing", n))
 	_add_optional(SETTLEMENTS_SCRIPT, "Settlements", self)
+	if world is World:
+		_add_optional(CITY_SCRIPT, "City", self, func(n: Node) -> void: Game.city = n)
 	_add_optional(TRAFFIC_SCRIPT, "Traffic", self, func(n: Node) -> void: Game.traffic = n)
 	_add_optional(PEDESTRIANS_SCRIPT, "Pedestrians", self, func(n: Node) -> void: Game.pedestrians = n)
 	_add_optional(ACTIVITIES_SCRIPT, "Activities", self, func(n: Node) -> void: Game.activities = n)
@@ -324,6 +327,8 @@ func respawn_on_road() -> void:
 		return
 	# Keep the travel direction closest to the car's current heading.
 	var dir := -1 if (-player_car.global_transform.basis.z).dot(fwd) < 0.0 else 1
+	if r.oneway:
+		dir = 1   # one-way streets: always in their direction
 	# Candidate spots for a standing car, in a gap of the traffic: the nearest point first, then further along
 	# the road (and a little back), the outer lane first on multi-lane roads; never inside a junction mouth.
 	var s0: float = p["s"]

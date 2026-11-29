@@ -5,7 +5,7 @@ extends RefCounted
 const Style := preload("res://scripts/ui/ui_style.gd")
 
 const KIND_COLORS := {
-	"hub": Color(1.0, 0.6, 0.16), "village": Color(0.47, 0.72, 1.0), "hamlet": Color(0.47, 0.72, 1.0),
+	"hub": Color(1.0, 0.6, 0.16), "city": Color(0.98, 0.76, 0.42), "village": Color(0.47, 0.72, 1.0), "hamlet": Color(0.47, 0.72, 1.0),
 	"farm": Color(0.56, 0.82, 0.36), "diner": Color(1.0, 0.45, 0.42), "gas": Color(1.0, 0.82, 0.3),
 	"landmark": Color(0.33, 0.86, 0.8), "viewpoint": Color(0.72, 0.58, 1.0), "castle": Color(0.78, 0.75, 0.7),
 	"harbour": Color(0.38, 0.66, 1.0), "lighthouse": Color(0.96, 0.96, 0.96), "road": Color(0.85, 0.87, 0.92),
@@ -14,7 +14,7 @@ const KIND_COLORS := {
 	"collectible": Color(1.0, 0.82, 0.3),
 }
 const KIND_NAMES := {
-	"hub": "Festival hub", "village": "Village", "hamlet": "Hamlet", "farm": "Farm", "diner": "Diner",
+	"hub": "Festival hub", "city": "City", "village": "Village", "hamlet": "Hamlet", "farm": "Farm", "diner": "Diner",
 	"gas": "Fuel station", "landmark": "Landmark", "viewpoint": "Viewpoint", "castle": "Ruins", "harbour": "Harbour",
 	"lighthouse": "Lighthouse", "road": "Road start", "speed_trap": "Speed trap", "speed_zone": "Speed zone",
 	"drift": "Drift zone", "jump": "Danger sign", "race": "Road race", "time_trial": "Time trial",
@@ -60,6 +60,11 @@ static func draw_glyph(ci: CanvasItem, kind: String, c: Vector2, s: float, ink: 
 				var rr := 1.0 if i % 2 == 0 else 0.45
 				star.append(c + Vector2(cos(a), sin(a)) * rr * s * 1.05)
 			ci.draw_colored_polygon(star, ink)
+		"city":
+			ci.draw_rect(Rect2(c + Vector2(-0.9, -0.1) * s, Vector2(0.5, 1.0) * s), ink)
+			ci.draw_rect(Rect2(c + Vector2(-0.3, -0.95) * s, Vector2(0.55, 1.85) * s), ink)
+			ci.draw_rect(Rect2(c + Vector2(0.35, -0.45) * s, Vector2(0.55, 1.35) * s), ink)
+			ci.draw_rect(Rect2(c + Vector2(-0.12, -0.7) * s, Vector2(0.2, 0.2) * s), bg)
 		"village", "hamlet":
 			ci.draw_colored_polygon(_poly(c, s, [Vector2(-0.8, 0.85), Vector2(0.8, 0.85), Vector2(0.8, -0.1), Vector2(0, -0.85), Vector2(-0.8, -0.1)]), ink)
 			ci.draw_rect(Rect2(c + Vector2(-0.2, 0.25) * s, Vector2(0.4, 0.6) * s), bg)

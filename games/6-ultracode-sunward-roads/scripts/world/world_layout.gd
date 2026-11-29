@@ -9,11 +9,18 @@ const HALF := 2048.0           # heightmap covers [-HALF, HALF] on both axes
 const PLAY_HALF := 1960.0      # drivable area limit
 const SEA_LEVEL := 0.0
 
-enum RoadClass { HIGHWAY, REGIONAL, MOUNTAIN, STREET, DIRT, GRAVEL, SAND }
+enum RoadClass { HIGHWAY, REGIONAL, MOUNTAIN, STREET, DIRT, GRAVEL, SAND, CITY_AVENUE, CITY_MAIN, CITY_STREET, CITY_LANE, CITY_RING }
 
 ## Per class: width of the paved surface (m), lanes per direction, shoulder (m), speed limit (km/h),
 ## surface id, traffic allowed, max grade, profile smoothing window (m), markings style.
+## City classes (Velmora, see CityLayout) add: "median" (m, planted strip between the directions), "park" (m,
+## parking strip on each side, part of the paved width), "walk" (sidewalk width beside each kerb), "oneway".
 const CLASS_INFO := {
+	RoadClass.CITY_AVENUE: {"width": 17.0, "lanes": 2, "shoulder": 0.3, "limit": 60, "surface": &"asphalt", "traffic": true, "grade": 0.08, "smooth": 30.0, "marking": 4, "median": 3.0, "park": 0.0, "walk": 3.4},
+	RoadClass.CITY_MAIN: {"width": 13.2, "lanes": 2, "shoulder": 0.3, "limit": 60, "surface": &"asphalt", "traffic": true, "grade": 0.08, "smooth": 30.0, "marking": 4, "median": 0.0, "park": 0.0, "walk": 3.0},
+	RoadClass.CITY_STREET: {"width": 11.0, "lanes": 1, "shoulder": 0.3, "limit": 50, "surface": &"asphalt", "traffic": true, "grade": 0.08, "smooth": 30.0, "marking": 4, "median": 0.0, "park": 2.2, "walk": 2.6},
+	RoadClass.CITY_LANE: {"width": 5.8, "lanes": 1, "shoulder": 0.2, "limit": 30, "surface": &"asphalt", "traffic": true, "grade": 0.08, "smooth": 30.0, "marking": 5, "median": 0.0, "park": 0.0, "walk": 1.4},
+	RoadClass.CITY_RING: {"width": 8.0, "lanes": 1, "shoulder": 0.3, "limit": 35, "surface": &"asphalt", "traffic": true, "grade": 0.08, "smooth": 30.0, "marking": 4, "median": 0.0, "park": 0.0, "walk": 2.6, "oneway": true},
 	RoadClass.HIGHWAY: {"width": 14.5, "lanes": 2, "shoulder": 1.6, "limit": 110, "surface": &"asphalt", "traffic": true, "grade": 0.065, "smooth": 260.0, "marking": 2},
 	RoadClass.REGIONAL: {"width": 8.0, "lanes": 1, "shoulder": 0.9, "limit": 90, "surface": &"asphalt", "traffic": true, "grade": 0.1, "smooth": 140.0, "marking": 1},
 	RoadClass.MOUNTAIN: {"width": 7.2, "lanes": 1, "shoulder": 0.6, "limit": 70, "surface": &"asphalt", "traffic": true, "grade": 0.115, "smooth": 90.0, "marking": 1},
@@ -88,9 +95,10 @@ const ROADS := [
 	{"id": "lake_road", "name": "Mirror Lake Road", "class": RoadClass.REGIONAL, "meander": [12.0, 320.0],
 	 "from": "expressway", "to": "ring",
 	 "pts": [[300, 110], [280, -160], [210, -430], [240, -700], [320, -930], [330, -1180]]},
+	# Ends on Southgate Lane in Velmora (city node g3); it used to end on the expressway at (-60, 195).
 	{"id": "backroad", "name": "Orchard Backroad", "class": RoadClass.STREET, "meander": [8.0, 220.0],
-	 "from": "ring", "to": "expressway",
-	 "pts": [[-300, 643], [-230, 520], [-140, 420], [-60, 195]]},
+	 "from": "ring", "to": "#g3",
+	 "pts": [[-300, 643], [-230, 520], [-140, 420], [-75, 372], [-50, 338]]},
 	{"id": "millbrook_st", "name": "Millbrook High Street", "class": RoadClass.STREET, "meander": [0.0, 0.0],
 	 "from": "ring", "to": "ring",
 	 "pts": [[-1120, 470], [-1180, 600], [-1200, 720], [-1060, 860]]},
@@ -190,3 +198,12 @@ const NO_MEANDER_ZONES := [[-1580.0, -880.0, 470.0], [-260.0, -1250.0, 330.0]]
 ## Roads may only tunnel inside these circles [x, z, radius]; elsewhere the profile limits cutting depth.
 const TUNNEL_ZONES := [[-260, -1250, 230.0]]
 const MAX_CUT := 12.0
+
+
+## Paved road classes (asphalt, traffic): the original HIGHWAY..STREET plus the city classes.
+static func is_paved(cls: int) -> bool:
+	return cls <= RoadClass.STREET or cls >= RoadClass.CITY_AVENUE
+
+
+static func is_city(cls: int) -> bool:
+	return cls >= RoadClass.CITY_AVENUE

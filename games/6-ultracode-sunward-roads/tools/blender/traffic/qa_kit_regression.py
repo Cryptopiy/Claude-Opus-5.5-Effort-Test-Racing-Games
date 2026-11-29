@@ -1,7 +1,7 @@
 """QA: the traffic additions to car_kit.py must not change the player cars. Rebuilds two player-car wheels with the
 current kit (defaults) in memory only and compares them with the meshes stored in the master file (no scene edits)."""
 import sys, importlib
-P = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort\tools\blender"
+P = r"<project-dir>\tools\blender"
 sys.path.insert(0, P)
 import bpy
 import car_kit as ck

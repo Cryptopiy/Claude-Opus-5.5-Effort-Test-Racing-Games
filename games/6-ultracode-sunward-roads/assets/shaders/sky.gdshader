@@ -64,14 +64,17 @@ vec3 atmosphere(vec3 d, float mu) {
 	return col;
 }
 
+// Cumulus density: a broad shape, a second octave drifting a little faster (the clouds slowly change shape)
+// and cellular detail that erodes the edges into billows. Soft threshold = soft, torn rims.
 float cloud_shape(vec2 uv, float coverage, bool detail) {
-	float n = texture(cloud_noise, uv).r;
+	float n = texture(cloud_noise, uv).r * 0.7 + texture(cloud_noise, uv * 2.7 + cloud_offset * 0.6 + vec2(0.41, 0.13)).r * 0.3;
+	n = 0.5 + (n - 0.5) * 1.22;   // two octaves average out: restore the spread the coverage thresholds expect
 	if (detail) {
-		float dn = texture(detail_noise, uv * 3.3 + vec2(0.17, 0.53)).r;
-		n = n * 0.74 + dn * 0.26;
+		float dn = 1.0 - texture(detail_noise, uv * 5.3 + vec2(0.17, 0.53)).r;
+		n = n * 0.72 + dn * 0.28 + 0.03;
 	}
-	float thr = mix(0.8, 0.14, coverage);
-	return smoothstep(thr, thr + 0.16, n);
+	float thr = mix(0.76, 0.12, coverage);
+	return smoothstep(thr, thr + 0.17, n);
 }
 
 vec3 star_field(vec3 d) {
@@ -165,14 +168,23 @@ void sky() {
 		vec2 uv = p * 0.19 + cloud_offset;
 		float c0 = cloud_shape(uv, cloud_coverage, !AT_CUBEMAP_PASS);
 		// Sampled outside the branch so mip selection stays well defined.
-		vec2 toward = normalize(light_dir.xz + vec2(1e-4)) * 0.018;
+		// Self-shadowing: optical depth gathered over three steps towards the light (the light's elevation
+		// sets how far the steps reach - a low sun crosses more cloud), Beer-Lambert with a powder term.
+		vec2 toward = normalize(light_dir.xz + vec2(1e-4)) * mix(0.03, 0.012, clamp(light_dir.y, 0.0, 1.0));
 		float c1 = AT_CUBEMAP_PASS ? c0 : cloud_shape(uv + toward, cloud_coverage, true);
+		float c2 = AT_CUBEMAP_PASS ? c0 : cloud_shape(uv + toward * 2.2, cloud_coverage, false);
+		float c3 = AT_CUBEMAP_PASS ? c0 : cloud_shape(uv + toward * 3.8, cloud_coverage, false);
 		if (c0 > 0.002) {
-			float shade = clamp(0.9 + (c0 - c1) * 2.6 - c0 * 0.6, 0.0, 1.0);
-			vec3 ccol = mix(cloud_shade, cloud_lit, shade);
-			// Silver lining on thin edges towards the sun, warm rims at dawn / dusk.
+			float od = c0 * 0.5 + c1 * 0.9 + c2 * 0.7 + c3 * 0.45;
+			float trans = exp(-od * 1.6);
+			float powder = 1.0 - exp(-c0 * 5.0);
+			float shade = clamp(trans * mix(0.65, 1.0, powder) + 0.12, 0.0, 1.0);
+			// thick cores are darker underneath (the ambient comes from the sky above)
+			vec3 ccol = mix(cloud_shade * mix(1.05, 0.78, c0 * c0), cloud_lit, shade);
+			// Forward scattering: thin edges glow towards the sun (silver lining), warm rims at dawn / dusk.
 			float m = max(mu, 0.0);
-			ccol += sun_light * pow(m, 12.0) * (1.0 - c0) * 1.6 * (1.0 - cloud_darkness);
+			float hg = pow(m, 8.0) * 0.6 + pow(m, 40.0) * 1.2;
+			ccol += sun_light * hg * (1.0 - c0 * 0.8) * trans * 1.4 * (1.0 - cloud_darkness);
 			ccol += glow_color * 0.4 * (1.0 - c0) * exp(-d.y * 4.0);
 			cloud_a = c0 * fade * mix(0.92, 1.0, cloud_darkness);
 			col = mix(col, ccol, cloud_a);

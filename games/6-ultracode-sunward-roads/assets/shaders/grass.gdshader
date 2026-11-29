@@ -7,6 +7,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx, world_vertex_co
 // INSTANCE_CUSTOM = (vale, highlands, mesa) region weights (coast = remainder); .a = forest level (8 steps)
 // + random seed in the fractional part (see dressing_rules.gd build_grass).
 
+#include "res://assets/shaders/ground_palette.gdshaderinc"
+
 uniform sampler2D noise_large : filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_detail : filter_linear_mipmap, repeat_enable;
 uniform float fade_start = 65.0;
@@ -23,18 +25,18 @@ varying vec3 v_col;
 varying float v_tip;
 varying vec3 v_n;
 
-// Same ground colour model as terrain.gdshader (texture average x regional tint), but without
-// texture fetches: ground_grass / ground_sand are the average colours of the terrain textures
-// (set by dressing_materials.gd), so the tufts follow whatever the ground textures look like.
+// Same ground colour model as terrain.gdshader (mean colour of the texture set x regional tint from the shared
+// palette), but without texture fetches: ground_grass / ground_sand are the mean colours of the grass and sand
+// sets (set by dressing_materials.gd), so the tufts follow whatever the ground textures look like.
 vec3 ground_color(vec2 xz, vec4 rw) {
 	float nl = textureLod(noise_large, xz * 0.0011, 0.0).r;
 	float nm = textureLod(noise_large, xz * 0.0073, 0.0).r;
 	float nd = textureLod(noise_detail, xz * 0.09, 0.0).r;
-	vec3 meadow = ground_grass * mix(vec3(0.75, 0.9, 0.6), vec3(1.05, 1.0, 0.8), clamp(nl * 1.2 - 0.1 + nd * 0.3, 0.0, 1.0));
-	vec3 alpine = ground_grass * mix(vec3(0.8, 0.85, 0.9), vec3(1.1, 1.0, 1.3), clamp(nm + nd * 0.3 - 0.2, 0.0, 1.0));
+	vec3 meadow = ground_grass * tint_meadow(nl, nd);
+	vec3 alpine = ground_grass * tint_alpine(nm, nd);
 	// Mesa: dry tufts on sand flats (greener than the sand, like the scrub they are).
-	vec3 scrub = mix(ground_sand * mix(vec3(1.0, 0.78, 0.55), vec3(1.15, 0.9, 0.65), clamp(nm + nd * 0.4 - 0.2, 0.0, 1.0)), ground_grass * vec3(1.2, 1.0, 0.6), 0.45);
-	vec3 coastal = ground_grass * mix(vec3(0.85, 0.95, 0.85), vec3(1.1, 1.05, 1.2), nm);
+	vec3 scrub = mix(ground_sand * tint_mesa_sand(nm, nd), ground_grass * vec3(1.6, 1.15, 0.7), 0.45);
+	vec3 coastal = ground_grass * tint_coastal(nm);
 	return (meadow * rw.r + alpine * rw.g + scrub * rw.b + coastal * rw.a) / max(rw.r + rw.g + rw.b + rw.a, 0.001);
 }
 

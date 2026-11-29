@@ -105,6 +105,35 @@
 		{
 			"dir": 1,
 			"extra": {
+				"laps": 1,
+				"opponents": 3
+			},
+			"gates": [
+				138.0,
+				402.8,
+				649.5,
+				1049.3,
+				1305.0
+			],
+			"id": "rc_night_run",
+			"kind": "race",
+			"length": 1167.0,
+			"pos": [
+				-20.0,
+				32.24,
+				-81.04
+			],
+			"road": "rt_night_run",
+			"thresholds": [
+				67.5,
+				58.5,
+				53.0
+			],
+			"title": "Velmora Night Run"
+		},
+		{
+			"dir": 1,
+			"extra": {
 				"ramp": true,
 				"ramp_back": 10.0,
 				"ramp_height": 1.6,
@@ -167,22 +196,22 @@
 				"ramp_len": 11.0
 			},
 			"gates": [
-				269.0,
-				139.0
+				251.0,
+				121.0
 			],
 			"id": "dj_lakeshore",
 			"kind": "jump",
 			"length": 130.0,
 			"pos": [
-				-50.39,
-				42.13,
-				-427.77
+				-40.32,
+				35.64,
+				-425.33
 			],
 			"road": "lake_loop",
 			"thresholds": [
-				14.0,
-				20.0,
-				27.0
+				18.0,
+				26.0,
+				37.0
 			],
 			"title": "Lakeshore Leap"
 		},
@@ -245,24 +274,24 @@
 		{
 			"dir": 0,
 			"extra": {
-				"radius": 1372.0
+				"radius": 640.0
 			},
 			"gates": [
-				1251.0
+				825.0
 			],
 			"id": "st_valley_express",
 			"kind": "speed_trap",
 			"length": 0.0,
 			"pos": [
-				-426.02,
-				31.55,
-				169.46
+				-849.4,
+				23.34,
+				133.58
 			],
 			"road": "expressway",
 			"thresholds": [
-				160.0,
-				200.0,
-				245.0
+				140.0,
+				170.0,
+				210.0
 			],
 			"title": "Valley Express"
 		},
@@ -279,7 +308,7 @@
 			"length": 0.0,
 			"pos": [
 				860.94,
-				78.01,
+				77.25,
 				-206.42
 			],
 			"road": "expressway",
@@ -341,24 +370,24 @@
 		{
 			"dir": 0,
 			"extra": {
-				"radius": 165.0
+				"radius": 357.0
 			},
 			"gates": [
-				360.0
+				402.0
 			],
 			"id": "st_mirror_lake",
 			"kind": "speed_trap",
 			"length": 0.0,
 			"pos": [
-				265.49,
-				31.92,
-				-242.86
+				245.42,
+				35.6,
+				-283.91
 			],
 			"road": "lake_road",
 			"thresholds": [
-				75.0,
-				90.0,
-				110.0
+				105.0,
+				130.0,
+				160.0
 			],
 			"title": "Mirror Lake Run"
 		},
@@ -388,18 +417,42 @@
 		},
 		{
 			"dir": 0,
+			"extra": {
+				"radius": 3000.0
+			},
+			"gates": [
+				42.0
+			],
+			"id": "st_crown_avenue",
+			"kind": "speed_trap",
+			"length": 0.0,
+			"pos": [
+				-256.2,
+				30.92,
+				-40.0
+			],
+			"road": "c_ave3",
+			"thresholds": [
+				80.0,
+				100.0,
+				120.0
+			],
+			"title": "Crown Avenue Camera"
+		},
+		{
+			"dir": 0,
 			"extra": {},
 			"gates": [
-				1401.0,
-				2401.0
+				1098.0,
+				2098.0
 			],
 			"id": "sz_expressway",
 			"kind": "speed_zone",
 			"length": 1000.0,
 			"pos": [
-				-276.72,
-				31.33,
-				183.91
+				-577.68,
+				29.46,
+				149.43
 			],
 			"road": "expressway",
 			"thresholds": [
@@ -627,7 +680,7 @@
 			"length": 0.0,
 			"pos": [
 				-742.68,
-				19.87,
+				19.86,
 				225.78
 			],
 			"road": "",
@@ -642,9 +695,9 @@
 			"kind": "collectible",
 			"length": 0.0,
 			"pos": [
-				86.88,
-				40.33,
-				-433.75
+				123.52,
+				36.81,
+				-432.83
 			],
 			"road": "",
 			"thresholds": [],
@@ -755,7 +808,7 @@
 			"length": 0.0,
 			"pos": [
 				1251.08,
-				106.02,
+				105.08,
 				-393.09
 			],
 			"road": "",
@@ -889,8 +942,216 @@
 			"road": "",
 			"thresholds": [],
 			"title": "Coast Fuel"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_sunward_square",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-90.0,
+				31.8,
+				-60.0
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Sunward Square"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_old_market",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-350.0,
+				32.02,
+				-175.0
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Old Market"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_elm_green",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				150.0,
+				32.76,
+				-60.0
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Elm Green"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_lakeside_park",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-150.0,
+				35.39,
+				-408.0
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Lakeside Park"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_the_arches",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-29.36,
+				29.19,
+				176.49
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Under the Arches"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_station",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-207.54,
+				29.31,
+				137.68
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Central Station Forecourt"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_galleria",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-427.54,
+				28.42,
+				112.68
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Galleria Car Park"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_arena",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				261.09,
+				32.58,
+				-3.52
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Arena Forecourt"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_cathedral",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-223.77,
+				32.03,
+				-145.77
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Cathedral Close"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_lantern_cross",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				92.39,
+				34.62,
+				-248.25
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Lantern Cross"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_ferrow_yards",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-518.47,
+				29.24,
+				-3.71
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Ferrow Yards"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_orchard_circle",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				-20.0,
+				28.51,
+				265.0
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Orchard Circle"
+		},
+		{
+			"dir": 0,
+			"extra": {},
+			"gates": [],
+			"id": "flag_hale_street",
+			"kind": "collectible",
+			"length": 0.0,
+			"pos": [
+				322.46,
+				34.3,
+				-137.32
+			],
+			"road": "",
+			"thresholds": [],
+			"title": "Hale Street Allotments"
 		}
 	],
-	"signature": "894319905",
-	"version": 5
+	"signature": "1569378078",
+	"version": 6
 }

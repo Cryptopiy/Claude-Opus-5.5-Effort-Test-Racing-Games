@@ -5,6 +5,7 @@ extends SceneTree
 ## world_meta.json, minimap.png (+ qa_output/world_debug.png for inspection).
 
 const OUT := "res://data/world/"
+const CityLayout := preload("res://scripts/city/city_layout.gd")
 
 
 func _init() -> void:
@@ -16,6 +17,7 @@ func _init() -> void:
 	_save_maps(gen)
 	_save_roads(gen)
 	_save_meta(gen)
+	gen.city.mask_image().save_png(OUT + "city_mask.png")
 	var img := MapRenderer.render(gen, 1024)
 	img.save_png(OUT + "minimap.png")
 	var dbg := MapRenderer.render(gen, 2048, true)
@@ -70,7 +72,7 @@ func _save_roads(gen: WorldGen) -> void:
 		d["flags"] = Array(r["flags"])
 		list.append(d)
 	var f := FileAccess.open(OUT + "roads.json", FileAccess.WRITE)
-	f.store_string(JSON.stringify({"version": 1, "ds": WorldGen.DS, "roads": list, "junctions": gen.junctions}))
+	f.store_string(JSON.stringify({"version": 1, "ds": WorldGen.DS, "roads": list, "junctions": gen.junctions, "nodes": gen.nodes}))
 	f.close()
 
 
@@ -101,6 +103,8 @@ func _save_meta(gen: WorldGen) -> void:
 	var meta := {
 		"version": 1, "seed": WorldLayout.SEED, "half": WorldLayout.HALF, "cell": WorldGen.CELL, "n": WorldGen.N,
 		"pois": pois, "lakes": lakes, "river": river, "stats": stats, "holes": hole_list,
+		"city": {"name": CityLayout.NAME, "outline": CityLayout.OUTLINE, "falloff": CityLayout.FALLOFF,
+			"ground": [CityLayout.G0, CityLayout.GX, CityLayout.GZ], "nodes": gen.nodes.size(), "mask_rect": gen.city.mask_rect()},
 		"log": Array(gen.log_lines),
 	}
 	var f := FileAccess.open(OUT + "world_meta.json", FileAccess.WRITE)

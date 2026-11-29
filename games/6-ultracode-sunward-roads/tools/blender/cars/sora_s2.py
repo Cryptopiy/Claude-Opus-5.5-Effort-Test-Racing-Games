@@ -34,7 +34,7 @@ import os
 import math
 import importlib
 
-PROJECT = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort"
+PROJECT = r"<project-dir>"
 sys.path.insert(0, os.path.join(PROJECT, 'tools', 'blender'))
 import car_kit as ck  # noqa: E402
 importlib.reload(ck)

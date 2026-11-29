@@ -208,6 +208,8 @@ static func _fit(r: RoadNetwork.Road, pos: Vector3, s_hint: float, vel: Vector3)
 ## or 0 at a dead end. A shallow merge is no limit.
 static func _end_speed(r: RoadNetwork.Road, dir: float, a_lat: float) -> float:
 	var j: Dictionary = r.j_end if dir > 0.0 else r.j_start
+	if j.has("node"):
+		return minf(sqrt(a_lat * 14.0), 120.0)   # Velmora intersection: a kerbed corner of ~14 m radius ahead
 	var w := Game.world as World
 	var parent: RoadNetwork.Road = w.data.network.get_road(String(j.get("road", ""))) if w != null and not j.is_empty() else null
 	if parent == null:

@@ -7,7 +7,7 @@ export const meta = {
   ],
 }
 
-const P = 'W:\\YouTube\\Opus 5.5 Effort Test\\6. Opus 5.5 Forza Ultracode Effort\\6.-opus-5.5-forza-ultracode-effort'
+const P = '<project-dir>'
 const GD = 'W:\\Godot_v4.7.2-stable_win64.exe\\Godot_v4.7.2-stable_win64_console.exe'
 
 const COMMON = `You are reviewing "Sunward Roads", an original Godot 4.7.2 GDScript open-world racing game at ${P}. Read docs/SYSTEM_CONTRACTS.md first for the architecture. Your job: find REAL defects in your assigned area - crashes/script errors, wrong behaviour vs the documented contract, state bugs (e.g. overlay counters, paused state, signals connected twice, freed-object access), resource/node leaks (nodes or RIDs not freed, WorkerThreadPool tasks never waited), thread-safety violations (scene tree or RenderingServer/PhysicsServer calls from worker threads, unsynchronised shared data), per-frame performance problems (O(n^2) work in _process, allocations every frame, full rebuilds), gameplay-breaking edge cases (car switch / teleport / respawn / photo mode / pause interactions). Do NOT report style nits, naming, missing comments or speculative "could be cleaner" items. Every finding needs a concrete failure scenario (inputs/state -> wrong result) and the exact file:line. You may run the game briefly to confirm (wrap in timeout; e.g. \`timeout 150 "${GD}" --path . --resolution 1280x720 -- --qa=shots --targets="Sunward Festival" --views=0 --shot-dir=res://qa_output/review\` or \`--qa=drive --road=ring --minutes=1\`) - read the log for SCRIPT ERROR lines. Never edit project files, never run the editor or --import, never use Blender tools.`

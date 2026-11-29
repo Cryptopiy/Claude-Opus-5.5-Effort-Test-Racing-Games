@@ -14,8 +14,15 @@ const CREST_G := 4.5
 const GRID := 100.0
 ## Turns sharper than this (acute junctions) are not driven unless they are the only way out.
 const MAX_TURN_DEG := 112.0
+## Stop line setback from the end of a city road at a node: behind the zebra, or just short of the node.
+const NODE_STOP_ZEBRA := 3.9
+const NODE_STOP_PLAIN := 1.1
 
-enum Yield { NONE, MINOR, ONCOMING }
+const CityRules := preload("res://scripts/city/city_rules.gd")
+
+## NODE: a movement through a city intersection node, controlled by the node rules (signals, priority, all-way
+## stop; see scripts/city/node_control.gd).
+enum Yield { NONE, MINOR, ONCOMING, NODE }
 
 
 class Lane:
@@ -90,6 +97,11 @@ class Junction:
 	var stop_s: float
 	var connectors: Array = []
 	var parent_lanes: Array = []
+	## City intersection node record (roads.json "nodes"); empty for a T junction (parent / child are then set).
+	var node: Dictionary = {}
+	var node_id: String = ""
+	## Node: per arm, the arm's stop line arclength on its road (INF for arms without traffic).
+	var stop_at: PackedFloat32Array
 
 
 class Connector:
@@ -108,6 +120,13 @@ class Connector:
 	var vmax: float = 8.0
 	## Major-road lanes this (left) turn crosses before merging.
 	var crosses: Array = []
+	## Node movements: arm in / out (indices into node arms), CityRules.move (0 right, 1 straight, 2 left),
+	## CityRules.Ctl of the arm in, and the connectors of the same node whose paths cross or merge with this one.
+	var arm_in: int = -1
+	var arm_out: int = -1
+	var move: int = 1
+	var ctl: int = 0
+	var conflicts: Array = []
 
 	func _seg(c: float) -> int:
 		var lo := 0
@@ -177,7 +196,7 @@ func build(net: RoadNetwork) -> void:
 		var prof_f := _anticipate(base, r, 1)
 		var prof_b := _anticipate(base, r, -1)
 		var list: Array = []
-		for d: int in [1, -1]:
+		for d: int in ([1] if r.oneway else [1, -1]):
 			for k in range(1, r.lanes + 1):
 				var l := Lane.new()
 				l.id = lanes.size()
@@ -201,7 +220,7 @@ func build(net: RoadNetwork) -> void:
 		for i in segs:
 			var cell := Vector2i(floori(r.pos[i].x / GRID), floori(r.pos[i].z / GRID))
 			road_grid[cell] = float(road_grid.get(cell, 0.0)) + r.ds
-			lane_grid[cell] = float(lane_grid.get(cell, 0.0)) + r.ds * r.lanes * 2
+			lane_grid[cell] = float(lane_grid.get(cell, 0.0)) + r.ds * r.lanes * (1 if r.oneway else 2)
 			if not sample_grid.has(cell):
 				sample_grid[cell] = PackedInt32Array()
 			var arr: PackedInt32Array = sample_grid[cell]
@@ -210,6 +229,8 @@ func build(net: RoadNetwork) -> void:
 			sample_grid[cell] = arr
 	for jd: Dictionary in net.junctions:
 		_add_junction(jd)
+	for nd: Dictionary in net.nodes:
+		_add_node(nd)
 	# A non-loop lane without a junction decision at its far end is a dead end: never entered or spawned on.
 	for l: Lane in lanes:
 		if l.road.loop:
@@ -260,6 +281,7 @@ func clear() -> void:
 		j.parent_lanes.clear()
 	for cn: Connector in connectors:
 		cn.crosses.clear()
+		cn.conflicts.clear()
 	lanes.clear()
 	connectors.clear()
 	junctions.clear()
@@ -407,6 +429,133 @@ func _add_junction(jd: Dictionary) -> void:
 			if pl.dir != keep_dir:
 				cn.crosses.append(pl)
 	junctions.append(j)
+
+
+## City intersection node: every arm's incoming lanes stop at their stop line and take one of the node's
+## movements (right from the outer lane, left from lane 1, straight lane to lane; no U-turns, no banned turns).
+func _add_node(nd: Dictionary) -> void:
+	var arms: Array = nd["arms"]
+	var j := Junction.new()
+	j.id = junctions.size()
+	j.node = nd
+	j.node_id = String(nd["id"])
+	var p: Array = nd["pos"]
+	j.center = Vector3(p[0], p[1], p[2])
+	j.radius = float(nd.get("radius", 12.0)) + 2.0
+	j.stop_at.resize(arms.size())
+	var ins: Array = []
+	var outs: Array = []
+	var med: Array = []
+	for ai in arms.size():
+		var arm: Dictionary = arms[ai]
+		var r := network.get_road(String(arm["road"]))
+		j.stop_at[ai] = INF
+		ins.append([])
+		outs.append([])
+		med.append(r != null and r.median > 0.0)
+		if r == null or not r.traffic:
+			continue
+		var e := int(arm["end"])
+		var end_s := 0.0 if e == 0 else r.length
+		var inward := 1 if e == 0 else -1
+		var st := end_s + inward * (NODE_STOP_ZEBRA if CityRules.arm_zebra(nd, ai) else NODE_STOP_PLAIN)
+		j.stop_at[ai] = st
+		for l: Lane in lanes_by_road.get(r.idx, []):
+			if l.dir == -inward:
+				l.s_end = st
+				ins[ai].append(l)
+			else:
+				l.s_begin = end_s
+				outs[ai].append(l)
+		j.parent_lanes.append_array(ins[ai])
+	for ai in arms.size():
+		for l: Lane in ins[ai]:
+			var dec := Decision.new()
+			dec.at_s = j.stop_at[ai]
+			dec.mandatory = true
+			dec.junction = j
+			var cands: Array = []
+			for aj in arms.size():
+				if aj == ai or (outs[aj] as Array).is_empty():
+					continue
+				var mv := CityRules.move(nd, ai, aj)
+				if mv < 0 or CityRules.banned(nd, ai, aj, mv, med[ai], med[aj]):
+					continue
+				var n_in: int = (ins[ai] as Array).size()
+				if n_in > 1 and ((mv == 0 and not l.outer) or (mv == 2 and l.k != 1)):
+					continue
+				var to := _node_target(outs[aj], l, mv)
+				var e2 := int(arms[aj]["end"])
+				var to_s := 0.0 if e2 == 0 else to.road.length
+				cands.append([_turn_deg(l, dec.at_s, to, to_s), to, to_s, aj, mv])
+			var any_gentle := false
+			for cand: Array in cands:
+				any_gentle = any_gentle or float(cand[0]) <= MAX_TURN_DEG
+			for cand2: Array in cands:
+				if float(cand2[0]) <= MAX_TURN_DEG or not any_gentle:
+					var cn := _connector(l, dec.at_s, cand2[1], cand2[2], j, Yield.NODE)
+					cn.arm_in = ai
+					cn.arm_out = cand2[3]
+					cn.move = cand2[4]
+					cn.ctl = CityRules.arm_control(nd, ai)
+					dec.options.append(cn)
+			if not dec.options.is_empty():
+				l.decisions.append(dec)
+	_node_conflicts(j)
+	junctions.append(j)
+
+
+## Lane of an arm's outgoing lanes that movement mv from lane l ends in.
+func _node_target(outs: Array, l: Lane, mv: int) -> Lane:
+	var n := outs.size()
+	var want := l.k
+	if mv == 0:
+		want = n
+	elif mv == 2:
+		want = 1
+	want = clampi(want, 1, n)
+	for o: Lane in outs:
+		if o.k == want:
+			return o
+	return outs[0]
+
+
+## Pairs of movements of a node that must not be in the box together: crossing paths or the same target lane.
+func _node_conflicts(j: Junction) -> void:
+	var polys: Array = []
+	var boxes: Array = []
+	for cn: Connector in j.connectors:
+		var pl := PackedVector2Array()
+		var n := cn.pts.size()
+		for i in 9:
+			var q := cn.pts[mini(int(round(float(i) / 8.0 * (n - 1))), n - 1)]
+			pl.append(Vector2(q.x, q.z))
+		polys.append(pl)
+		var bx := Rect2(pl[0], Vector2.ZERO)
+		for q2 in pl:
+			bx = bx.expand(q2)
+		boxes.append(bx.grow(0.5))
+	var m := j.connectors.size()
+	for a in m:
+		var ca: Connector = j.connectors[a]
+		for b in range(a + 1, m):
+			var cb: Connector = j.connectors[b]
+			if ca.from_lane == cb.from_lane:
+				continue
+			var hit := ca.to_lane == cb.to_lane
+			if not hit and (boxes[a] as Rect2).intersects(boxes[b]):
+				hit = _polys_cross(polys[a], polys[b])
+			if hit:
+				ca.conflicts.append(cb)
+				cb.conflicts.append(ca)
+
+
+static func _polys_cross(pa: PackedVector2Array, pb: PackedVector2Array) -> bool:
+	for i in pa.size() - 1:
+		for k in pb.size() - 1:
+			if Geometry2D.segment_intersects_segment(pa[i], pa[i + 1], pb[k], pb[k + 1]) != null:
+				return true
+	return false
 
 
 func _turn_deg(from: Lane, at_s: float, to: Lane, to_s: float) -> float:

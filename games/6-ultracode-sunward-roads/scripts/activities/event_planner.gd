@@ -6,10 +6,12 @@ extends RefCounted
 ## clearance from bridges / tunnels / junctions / other events, and crest sharpness for jumps.
 ## Every stored arclength is "cumulative" inside one event (loops may exceed the road length; Road.point_at wraps).
 
-const VERSION := 5
+const VERSION := 6
 const GATE_CLEAR := 22.0        # m without bridge / tunnel around a gate
 const JUNCTION_CLEAR := 40.0    # m from junctions
 const END_CLEAR := 30.0         # m from the ends of open roads
+## City streets end at an intersection node edge (already clear of the box): a shorter end clearance.
+const CITY_END_CLEAR := 12.0
 const SPACING := 150.0          # m between gates of different events
 ## Gate legs (+ sandbags, LEG_PAD past the gate half width) keep LEG_CLEAR from any other road's shoulder edge.
 const LEG_PAD := 0.8
@@ -27,6 +29,9 @@ const FLAG_RING_NORMAL := 0.82
 const APPROACH_MAX := 150.0
 const APPROACH_STEP := 3.0
 const APPROACH_NORMAL := 0.84
+## Velmora flags: clearance from building footprints, plan file with the footprints.
+const CITY_FLAG_CLEAR := 4.0
+const CITY_JSON := "res://data/city/city.json"
 
 const SPEED_TRAPS := [
 	{"id": "st_valley_express", "title": "Valley Express", "road": "expressway", "at": [-569, 151]},
@@ -35,6 +40,8 @@ const SPEED_TRAPS := [
 	{"id": "st_beach_road", "title": "Beach Road", "road": "ring", "at": [-1282, 1344]},
 	{"id": "st_mirror_lake", "title": "Mirror Lake Run", "road": "lake_road", "at": [266, -242]},
 	{"id": "st_dustwater", "title": "Dustwater Dash", "road": "canyon_link", "at": [1109, -129]},
+	# Velmora: the radar camera on Crown Avenue (posted limit 60 km/h; the stars are for the brave).
+	{"id": "st_crown_avenue", "title": "Crown Avenue Camera", "road": "c_ave3", "at": [-255, -40], "stars": [80.0, 100.0, 120.0]},
 ]
 const SPEED_ZONES := [
 	{"id": "sz_expressway", "title": "Expressway Rush", "road": "expressway", "at": [-330, 179], "length": 1000.0},
@@ -63,6 +70,9 @@ const RACES := [
 	 "dir": 1, "spacing": 700.0, "opponents": 3},
 	{"id": "rc_coast", "title": "Saltwind Coast Sprint", "road": "ring", "at": [1830, 1262], "to": [-990, 1386],
 	 "dir": 1, "spacing": 650.0, "opponents": 3},
+	# Velmora street race on a chained city route (RoadNetwork.routes); the route nodes are held green while it runs.
+	{"id": "rc_night_run", "title": "Velmora Night Run", "road": "rt_night_run", "at": [-20, 40], "to": [72, -215],
+	 "dir": 1, "spacing": 300.0, "opponents": 3},
 ]
 const TIME_TRIALS := [
 	{"id": "tt_sunward_ring", "title": "Sunward Ring Time Trial", "road": "ring", "at": [-262, 770], "dir": 1, "spacing": 1500.0},
@@ -91,6 +101,20 @@ const FLAGS := [
 	{"id": "flag_estuary", "title": "Estuary Beach", "at": [-880, 1480]},
 	{"id": "flag_dune_run", "title": "Dune Run Hollow", "at": [-1190, 1520]},
 	{"id": "flag_coast_fuel", "title": "Coast Fuel", "at": [-1620, 1150]},
+	# Velmora: squares, parks, forecourts and under the viaduct (placed clear of the city buildings, see _city_flag).
+	{"id": "flag_sunward_square", "title": "Sunward Square", "at": [-90, -60], "city": true},
+	{"id": "flag_old_market", "title": "Old Market", "at": [-350, -175], "city": true},
+	{"id": "flag_elm_green", "title": "Elm Green", "at": [150, -60], "city": true},
+	{"id": "flag_lakeside_park", "title": "Lakeside Park", "at": [-150, -408], "city": true},
+	{"id": "flag_the_arches", "title": "Under the Arches", "at": [-20, 180], "city": true},
+	{"id": "flag_station", "title": "Central Station Forecourt", "at": [-200, 135], "city": true},
+	{"id": "flag_galleria", "title": "Galleria Car Park", "at": [-420, 110], "city": true},
+	{"id": "flag_arena", "title": "Arena Forecourt", "at": [250, 20], "city": true},
+	{"id": "flag_cathedral", "title": "Cathedral Close", "at": [-235, -150], "city": true},
+	{"id": "flag_lantern_cross", "title": "Lantern Cross", "at": [95, -262], "city": true},
+	{"id": "flag_ferrow_yards", "title": "Ferrow Yards", "at": [-520, -5], "city": true},
+	{"id": "flag_orchard_circle", "title": "Orchard Circle", "at": [-20, 265], "city": true},
+	{"id": "flag_hale_street", "title": "Hale Street Allotments", "at": [330, -140], "city": true},
 ]
 
 var net: RoadNetwork
@@ -99,6 +123,7 @@ var log_lines: PackedStringArray = []
 var _head: Dictionary = {}
 var _block: Dictionary = {}
 var _used: Dictionary = {}
+var _city_rects: Array = []
 
 
 ## Gate half width on a road (arch legs / gantry posts stand at +-this from the centre line).
@@ -148,7 +173,10 @@ func _log(s: String) -> void:
 # ------------------------------------------------------------------ road analysis
 
 func _prepare() -> void:
-	for r in net.roads:
+	var all: Array[RoadNetwork.Road] = net.roads.duplicate()
+	for rr: RoadNetwork.Road in net.routes.values():
+		all.append(rr)
+	for r in all:
 		var n := r.pos.size()
 		var h := PackedFloat32Array()
 		h.resize(n)
@@ -168,8 +196,8 @@ func _prepare() -> void:
 						blk[_wrap_i(r, j)] = 1
 		if not r.loop:
 			# An end that joins another road is a junction: same clearance as on the parent road.
-			var ec0 := int(ceil((JUNCTION_CLEAR if r.j_start.has("road") else END_CLEAR) / r.ds))
-			var ec1 := int(ceil((JUNCTION_CLEAR if r.j_end.has("road") else END_CLEAR) / r.ds))
+			var ec0 := int(ceil((JUNCTION_CLEAR if r.j_start.has("road") else (CITY_END_CLEAR if r.city else END_CLEAR)) / r.ds))
+			var ec1 := int(ceil((JUNCTION_CLEAR if r.j_end.has("road") else (CITY_END_CLEAR if r.city else END_CLEAR)) / r.ds))
 			for k in mini(ec0, n):
 				blk[k] = 1
 			for k in mini(ec1, n):
@@ -378,6 +406,8 @@ func _speed_trap(it: Dictionary) -> Dictionary:
 	var v_cap := minf(3.6 * sqrt(8.5 * best_rad), 330.0)
 	var gold := _snap(minf(v_cap * 0.8, 245.0), 5.0)
 	var th := [_snap(gold * 0.66, 5.0), _snap(gold * 0.82, 5.0), gold]
+	if it.has("stars"):
+		th = (it["stars"] as Array).duplicate()
 	_log("%-20s %-12s s=%7.1f  R=%5.0f  stars %s" % [it["id"], r.id, best, best_rad, str(th)])
 	return _event(it, &"speed_trap", r, [best], 0, th, {"radius": roundf(best_rad)})
 
@@ -588,6 +618,8 @@ func _race(it: Dictionary, kind: StringName) -> Dictionary:
 
 
 func _flag(it: Dictionary) -> Dictionary:
+	if it.get("city", false):
+		return _city_flag(it)
 	var at := Vector2(float(it["at"][0]), float(it["at"][1]))
 	# First pass: a spot the car can reach (gentle surroundings, drivable approach from a road); else any dry,
 	# gentle spot as before.
@@ -620,6 +652,89 @@ func _flag(it: Dictionary) -> Dictionary:
 					"thresholds": [], "pos": [snappedf(x, 0.01), snappedf(h, 0.01), snappedf(z, 0.01)], "length": 0.0, "extra": {}}
 	_log("skip %s: no dry, gentle ground near the anchor" % it["id"])
 	return {}
+
+
+## City flag: a spot near the anchor on open city ground (square, park, forecourt, verge) at least CITY_FLAG_CLEAR
+## from every building footprint of data/city/city.json and off the carriageway, gentle and dry, with a straight
+## approach from a street that crosses no building.
+func _city_flag(it: Dictionary) -> Dictionary:
+	if _city_rects.is_empty():
+		_load_city_rects()
+	var at := Vector2(float(it["at"][0]), float(it["at"][1]))
+	for ring in 30:
+		var rad := ring * 2.0
+		var steps := maxi(ring * 6, 1)
+		for k in steps:
+			var a := TAU * k / steps + ring * 0.7
+			var x := at.x + cos(a) * rad
+			var z := at.y + sin(a) * rad
+			var h := wd.height_at(x, z)
+			if wd.normal_at(x, z).y < 0.9 or _wet(wd, x, z, h, 4.0):
+				continue
+			var near := net.nearest(Vector3(x, h, z), 60.0)
+			if near.is_empty():
+				continue
+			var nr: RoadNetwork.Road = near["road"]
+			if absf(float(near["lateral"])) < nr.kerb_hw() + 1.5:
+				continue
+			if _in_city_rect(Vector2(x, z), CITY_FLAG_CLEAR):
+				continue
+			var line := approach(wd, Vector3(x, h, z))
+			if line.is_empty() or _line_hits_city(line[0], line[1]):
+				continue
+			_log("%-20s city flag at (%.0f, %.1f, %.0f) %.0f m from anchor, approach %.0f m from %s" % [it["id"], x, h, z,
+				rad, line[0].distance_to(line[1]), nr.id])
+			return {"id": it["id"], "kind": "collectible", "title": it["title"], "road": "", "dir": 0, "gates": [],
+				"thresholds": [], "pos": [snappedf(x, 0.01), snappedf(h, 0.01), snappedf(z, 0.01)], "length": 0.0, "extra": {}}
+	_log("skip %s: no open city ground near the anchor" % it["id"])
+	return {}
+
+
+## Building footprints of the city plan as [centre, half extents, yaw]: generic building sections, kit houses,
+## hero buildings and the solid square props.
+func _load_city_rects() -> void:
+	_city_rects = [[Vector2.INF, Vector2.ZERO, 0.0]]
+	if not FileAccess.file_exists(CITY_JSON):
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(CITY_JSON))
+	if not (d is Dictionary):
+		return
+	for b: Dictionary in d.get("buildings", []):
+		for bx: Array in b.get("boxes", []):
+			_city_rects.append([Vector2(bx[0], bx[2]), Vector2(bx[3], bx[5]) * 0.5, float(bx[6])])
+	for key: String in ["houses", "heroes"]:
+		for hh: Dictionary in d.get(key, []):
+			var p: Array = hh["p"]
+			_city_rects.append([Vector2(p[0], p[2]), Vector2(float(hh["w"]), float(hh["d"])) * 0.5, float(hh["yaw"])])
+	for pr: Dictionary in d.get("props", []):
+		var nm := String(pr.get("kind", ""))
+		if nm in ["City_Fountain", "City_Kiosk", "Hero_Clock_Pavilion", "City_Bus_Shelter"]:
+			var p2: Array = pr["p"]
+			_city_rects.append([Vector2(p2[0], p2[2]), Vector2(5.0, 5.0) if nm != "City_Kiosk" else Vector2(2.0, 2.0), 0.0])
+
+
+func _in_city_rect(q: Vector2, pad: float) -> bool:
+	for rc: Array in _city_rects:
+		var c: Vector2 = rc[0]
+		if c.x == INF or absf(q.x - c.x) > 80.0 or absf(q.y - c.y) > 80.0:
+			continue
+		var he: Vector2 = rc[1]
+		var yaw: float = rc[2]
+		var dd := q - c
+		var lx := dd.x * cos(yaw) - dd.y * sin(yaw)
+		var lz := dd.x * sin(yaw) + dd.y * cos(yaw)
+		if absf(lx) < he.x + pad and absf(lz) < he.y + pad:
+			return true
+	return false
+
+
+func _line_hits_city(a: Vector3, b: Vector3) -> bool:
+	var n := ceili(Vector2(a.x - b.x, a.z - b.z).length() / 1.5)
+	for i in range(1, n + 1):
+		var p := a.lerp(b, float(i) / n)
+		if _in_city_rect(Vector2(p.x, p.z), 1.4):
+			return true
+	return false
 
 
 ## Water at (x, z): sea, within `margin` of a lake, or near the river channel (dry flag spots keep 22 m from it).

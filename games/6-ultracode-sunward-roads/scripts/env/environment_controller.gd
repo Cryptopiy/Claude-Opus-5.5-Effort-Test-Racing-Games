@@ -24,6 +24,7 @@ const Precipitation := preload("res://scripts/env/precipitation.gd")
 const Lightning := preload("res://scripts/env/lightning.gd")
 const GraphicsQuality := preload("res://scripts/env/graphics_quality.gd")
 const TunnelLight := preload("res://scripts/env/tunnel_light.gd")
+const PropMats := preload("res://scripts/world/dressing_materials.gd")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 
 const WEATHER_IDS: Array[StringName] = [&"clear", &"cloudy", &"rain", &"fog", &"storm"]
@@ -34,7 +35,7 @@ const WET_TIME := 30.0
 const DRY_TIME := 160.0
 const BASE_EXPOSURE := 1.0
 const NIGHT_EXPOSURE := 2.2
-const NIGHT_AMBIENT := Color(0.05, 0.07, 0.12)
+const NIGHT_AMBIENT := Color(0.064, 0.088, 0.15)
 const MOON_COLOR := Color(0.62, 0.72, 1.0)
 ## Eye adaptation inside tunnels: exposure eases to this (same by day and night, the lamps dominate)
 ## over the first EYE_DEPTH metres; sun and moon fade between SUN_DEPTH.x and .y metres in, where the
@@ -46,6 +47,7 @@ const TUNNEL_HAZE := Color(0.16, 0.14, 0.11)
 ## Headlights go on this far before a portal and off this far past it.
 const LIGHTS_BEFORE_PORTAL := 15.0
 const LIGHTS_AFTER_PORTAL := 30.0
+const RETRO_STRENGTH := 1.6            # road marking retroreflection at full beam, full night
 ## Region grading, indexed like WorldLayout.REGIONS (vale, highlands, mesa, coast).
 const REGION_FOG: Array[float] = [1.0, 0.72, 1.3, 1.15]
 const REGION_TINT: Array[Color] = [Color(1.0, 1.0, 0.97), Color(0.95, 0.99, 1.06), Color(1.1, 0.96, 0.82), Color(0.95, 1.0, 1.05)]
@@ -86,6 +88,7 @@ var _dust: float = 0.0
 var _tunnel := false
 ## Eye adaptation to a tunnel interior 0..1 (exposure, fog, lightning indoors).
 var _tunnel_t: float = 0.0
+var _retro_k: float = 0.0
 ## 0..1 how much of the sun / moon is hidden from the camera's surroundings by a tunnel.
 var _sun_cover: float = 0.0
 ## 0..1 the camera is under a tunnel roof (rain no longer reaches it: get_precipitation()).
@@ -495,6 +498,7 @@ func _tick(delta: float) -> void:
 	lamps.street_factor = street_lamp_factor()
 	lamps.update(cam_pos, delta)
 	_update_headlights()
+	_update_retro()
 
 
 func _update_region(delta: float, p: Vector3) -> void:
@@ -631,7 +635,7 @@ func _apply(_delta: float) -> void:
 	if sun.shadow_enabled != want_sun_shadow:
 		sun.shadow_enabled = want_sun_shadow
 	var moon_vis := smoothstep(-3.0, 10.0, moon_el) * (1.0 - smoothstep(-8.0, -2.0, _el))
-	var moon_e := 0.22 * moon_vis * (1.0 - overcast * 0.7) * uncovered
+	var moon_e := 0.3 * moon_vis * (1.0 - overcast * 0.7) * uncovered
 	moon.basis = _light_basis(moon_dir if moon_el > 2.0 else Vector3(moon_dir.x, 0.035, moon_dir.z).normalized())
 	moon.light_energy = moon_e
 	moon.visible = moon_e > 0.003
@@ -669,7 +673,7 @@ func _apply(_delta: float) -> void:
 	haze = haze.lerp(Color(0.78, 0.6, 0.42) * light_lum, _dust * 0.6)
 	# Inside a tunnel the air in view is lamp-lit, not daylight haze.
 	var fog_col := haze.lerp(TUNNEL_HAZE, _tunnel_t)
-	var vol_density := w.volumetric_density + 0.0035 * low_sun * (1.0 - overcast) * (1.0 - _dark) + _dust * 0.004
+	var vol_density := w.volumetric_density + 0.0017 * low_sun * (1.0 - overcast) * (1.0 - _dark) + _dust * 0.004
 	var vol_allowed := bool(_caps.get("volumetric", false)) and (vol_density > 0.0012 or bool(_caps.get("volumetric_always", false)))
 	vol_allowed = vol_allowed and vol_density > 0.0002
 	if vol_allowed != _vol_on:
@@ -683,7 +687,7 @@ func _apply(_delta: float) -> void:
 	environment.fog_light_energy = 1.0
 	environment.fog_aerial_perspective = w.aerial_perspective * (1.0 - _tunnel_t)
 	environment.fog_sky_affect = w.fog_sky_affect
-	environment.fog_sun_scatter = (0.08 + 0.3 * low_sun) * (1.0 - overcast) * (1.0 - _dark) * uncovered
+	environment.fog_sun_scatter = (0.08 + 0.18 * low_sun) * (1.0 - overcast) * (1.0 - _dark) * uncovered
 	if _vol_on:
 		environment.volumetric_fog_density = vol_density
 		environment.volumetric_fog_length = float(_caps.get("volumetric_length", 120.0))
@@ -768,6 +772,7 @@ func _apply_wetness() -> void:
 	var storminess := clampf((_cur.wind - 0.25) / 0.75, 0.0, 1.0)
 	for m in _water_mats:
 		m.set_shader_parameter("storminess", storminess)
+		m.set_shader_parameter("rain", _cur.rain * (1.0 - _shelter_t))
 	_wet_car(Game.player_car)
 	for c in get_tree().get_nodes_in_group("cars"):
 		_wet_car(c)
@@ -805,3 +810,42 @@ func _update_headlights() -> void:
 	_lights_on = need
 	if Game.player_car and is_instance_valid(Game.player_car):
 		Game.player_car.headlights_on = need
+
+
+## Retroreflective road paint and sign sheeting: markings, sign faces and reflectors in the player's low beam
+## glow back towards the driver (road.gdshader / retro_sign.gdshader add a cone-limited emission from the lamp). Follows the actual beam energy, so it fades
+## with the lamps and is zero by day.
+func _update_retro() -> void:
+	var w := Game.world
+	if w == null:
+		return
+	var roads: Variant = w.get("roads")
+	if not (roads is Object and (roads as Object).get("road_mat") is ShaderMaterial):
+		return
+	var rm := (roads as Object).get("road_mat") as ShaderMaterial
+	var car := Game.player_car
+	var k := 0.0
+	var lamp: SpotLight3D = null
+	if car != null and is_instance_valid(car):
+		var vis := car.get_node_or_null("Visual") as CarVisuals
+		if vis != null and not vis.headlights.is_empty():
+			lamp = vis.headlights[0]
+			k = clampf(lamp.light_energy / CarVisuals.BEAM_ENERGY, 0.0, 1.0) if lamp.visible else 0.0
+	k *= RETRO_STRENGTH * _dark * (1.0 - _tunnel_t * 0.6)
+	if k <= 0.001:
+		if _retro_k > 0.0:
+			_retro_k = 0.0
+			_set_retro(rm, Vector4.ZERO, Vector3.FORWARD)
+		return
+	_retro_k = k
+	var b := car.global_basis
+	var pos := car.global_position + b.y * 0.65 - b.z * 1.8
+	_set_retro(rm, Vector4(pos.x, pos.y, pos.z, k), -b.z)
+
+
+func _set_retro(rm: ShaderMaterial, v: Vector4, dir: Vector3) -> void:
+	rm.set_shader_parameter("retro", v)
+	rm.set_shader_parameter("retro_dir", dir)
+	for m: ShaderMaterial in PropMats.retro:
+		m.set_shader_parameter("retro", v)
+		m.set_shader_parameter("retro_dir", dir)

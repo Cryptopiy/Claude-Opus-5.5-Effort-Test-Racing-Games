@@ -24,6 +24,7 @@ var _ped_toggle: CheckButton
 var _ped_slider: HSlider
 var _assist_toggles: Dictionary = {}
 var _display_toggles: Dictionary = {}
+var _gfx_buttons: Dictionary = {}   # setting key -> Array[Button] (graphics quick switches)
 var _bench_label: RichTextLabel
 var _bench_button: Button
 var _env_note: Label
@@ -197,6 +198,26 @@ func _build_car_column() -> Control:
 		var t := Style.toggle(d[1], bool(Settings.get_value(key, false)), func(on: bool) -> void: Settings.set_value(key, on))
 		_display_toggles[key] = t
 		v.add_child(t)
+	# quick graphics switches for A/B comparisons and benchmarks (the same settings as the pause menu)
+	v.add_child(Style.spacer(4))
+	v.add_child(_sub("Graphics"))
+	for spec: Array in [["quality", ["Low", "Med", "High", "Ultra"]], ["aa_mode", ["Off", "FXAA", "SMAA", "TAA", "T+S"]],
+			["upscaler", Settings.UPSCALERS]]:
+		var key: String = spec[0]
+		var row := Style.hbox(6)
+		var opts: Array = spec[1]
+		var group := ButtonGroup.new()
+		var buttons: Array[Button] = []
+		for i in opts.size():
+			var b := Style.button(String(opts[i]), func() -> void: Settings.set_value(key, i), 0, 40)
+			b.toggle_mode = true
+			b.button_group = group
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size", 17)
+			buttons.append(b)
+			row.add_child(b)
+		_gfx_buttons[key] = buttons
+		v.add_child(row)
 	return v
 
 
@@ -376,6 +397,10 @@ func _sync() -> void:
 		(_assist_toggles[k] as CheckButton).set_pressed_no_signal(bool(st.get(k, false)))
 	for k: String in _display_toggles:
 		(_display_toggles[k] as CheckButton).set_pressed_no_signal(bool(Settings.get_value(k, false)))
+	for k: String in _gfx_buttons:
+		var bs: Array[Button] = _gfx_buttons[k]
+		for i in bs.size():
+			bs[i].set_pressed_no_signal(i == int(Settings.get_value(k, -1)))
 	_show_bench_result()
 
 
@@ -417,9 +442,16 @@ func _update_info() -> void:
 		return
 	var p := car.global_position
 	var region: String = Game.world.region_at(p) if Game.world else ""
-	_info.text = "%d FPS   ·   %s   ·   x %d  y %d  z %d   ·   %s   ·   %s   ·   %s" % [
+	_info.text = "%d FPS   ·   %s   ·   x %d  y %d  z %d   ·   %s   ·   %s   ·   %s   ·   %s" % [
 		Engine.get_frames_per_second(), Style.speed_text(car.get_speed_kmh()), roundi(p.x), roundi(p.y), roundi(p.z), region,
-		Style.fmt_time(Game.get_time_of_day()), String(Game.get_weather()).capitalize()]
+		Style.fmt_time(Game.get_time_of_day()), String(Game.get_weather()).capitalize(), _gfx_text()]
+
+
+static func _gfx_text() -> String:
+	var aa := clampi(int(Settings.get_value("aa_mode", 3)), 0, Settings.AA_MODES.size() - 1)
+	var up := clampi(int(Settings.get_value("upscaler", 1)), 0, Settings.UPSCALERS.size() - 1)
+	return "Q%d %s %s %d%%" % [int(Settings.get_value("quality", 2)), Settings.AA_MODES[aa], Settings.UPSCALERS[up],
+		roundi(float(Settings.get_value("render_scale", 1.0)) * 100.0)]
 
 
 # ------------------------------------------------------------------ benchmark
@@ -549,6 +581,7 @@ func _finish_benchmark(cancelled: bool) -> void:
 		"avg_fps": _bench_frames / t, "worst_ms": _bench_worst * 1000.0, "p99_ms": p1 * 1000.0,
 		"low1_fps": 1.0 / p1 if p1 > 0.0 else 0.0, "distance_km": _bench_dist / 1000.0,
 		"avg_kmh": _bench_dist / t * 3.6, "car": Game.current_car_data().display_name if Game.current_car_data() else "",
+		"graphics": _gfx_text(),
 	}
 	print("[bench] %s" % JSON.stringify(bench_result))
 	open_menu()

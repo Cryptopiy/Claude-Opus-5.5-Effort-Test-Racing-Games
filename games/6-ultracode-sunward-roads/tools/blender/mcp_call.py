@@ -113,6 +113,8 @@ def main():
     ap.add_argument("--args", default="{}", help="tool arguments as JSON")
     ap.add_argument("--code", help="shortcut: code argument for execute_blender_code")
     ap.add_argument("--code-file", help="shortcut: exec a project file inside Blender via execute_blender_code")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
+                    help="with --code-file: extra globals for the script, VALUE parsed as JSON (true, 3, \"x\")")
     ap.add_argument("--image-out", default=os.path.join(ROOT, "qa_output", "blender_look", "look.png"))
     ap.add_argument("--timeout", type=float, default=900.0)
     a = ap.parse_args()
@@ -128,8 +130,9 @@ def main():
             args["code"] = a.code
         if a.code_file:
             path = os.path.abspath(a.code_file)
+            extra = {k: json.loads(v) for k, v in (s.split("=", 1) for s in a.set)}
             args["code"] = ("import os\n__p = %r\nexec(compile(open(__p, encoding='utf-8').read(), __p, 'exec'), "
-                            "{'__name__': '__main__', '__file__': __p})" % path)
+                            "dict({'__name__': '__main__', '__file__': __p}, **%r))" % (path, extra))
         res = c.request("tools/call", {"name": a.tool, "arguments": args})
         n = 0
         for item in res.get("content", []):

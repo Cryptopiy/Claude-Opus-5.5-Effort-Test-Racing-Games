@@ -10,6 +10,11 @@ const ROAD_COLORS := {
 	4: Color(0.78, 0.6, 0.42),    # dirt
 	5: Color(0.75, 0.7, 0.62),    # gravel
 	6: Color(0.92, 0.82, 0.6),    # sand
+	7: Color(0.99, 0.93, 0.78),   # city avenue
+	8: Color(0.96, 0.96, 0.94),
+	9: Color(0.9, 0.9, 0.88),
+	10: Color(0.84, 0.84, 0.84),
+	11: Color(0.9, 0.9, 0.88),
 }
 
 
@@ -64,7 +69,7 @@ static func render(gen: WorldGen, size: int, debug := false) -> Image:
 	for pass_i in (2 if debug else 0):
 		for r: Dictionary in gen.roads:
 			var cls: int = r["class"]
-			var paved := cls <= 3
+			var paved := WorldLayout.is_paved(cls)
 			if (pass_i == 0) == paved:
 				continue
 			var col: Color = ROAD_COLORS.get(cls, Color.WHITE)

@@ -8,7 +8,7 @@ export const meta = {
   ],
 }
 
-const P = 'W:\\YouTube\\Opus 5.5 Effort Test\\6. Opus 5.5 Forza Ultracode Effort\\6.-opus-5.5-forza-ultracode-effort'
+const P = '<project-dir>'
 const BLEND = P + '\\Opus55ForzaUltracodeEffort.blend'
 
 const RULES = `You are a senior environment/vehicle technical artist working ALONE on the Blender side of the original Godot 4.7 open-world racing game "Sunward Roads" (project folder: ${P}).

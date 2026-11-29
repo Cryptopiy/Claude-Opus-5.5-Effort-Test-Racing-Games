@@ -41,6 +41,13 @@ func show_region(region_name: String) -> void:
 		if String(r["name"]) == region_name:
 			_desc = String(r.get("desc", ""))
 			_color = (r.get("color", Style.ACCENT) as Color).lightened(0.35)
+	if region_name.begins_with(CityLayout.NAME):
+		var dn := region_name.get_slice(" · ", 1)
+		_desc = "Velmora, city of the Verdant Vale"
+		_color = Color(0.98, 0.76, 0.42)
+		for d: Dictionary in CityLayout.DISTRICTS:
+			if String(d["name"]) == dn:
+				_desc = String(d.get("desc", _desc))
 	_t = 0.0
 
 

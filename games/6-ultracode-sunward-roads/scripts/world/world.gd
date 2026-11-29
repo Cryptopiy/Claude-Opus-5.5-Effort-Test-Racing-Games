@@ -5,6 +5,8 @@ extends Node3D
 
 signal loaded()
 
+const PbrLibrary := preload("res://scripts/world/pbr_library.gd")
+
 var data: WorldData
 var terrain: TerrainStreamer
 var roads: RoadBuilder
@@ -15,6 +17,9 @@ var terrain_mat: ShaderMaterial
 var water_mat: ShaderMaterial
 var road_dist_tex: ImageTexture
 var current_region: int = -1
+## HUD zone shown by "Now entering" and the minimap: the region name, or "Velmora · <district>" inside the city.
+var current_zone: String = ""
+var _city_outline := PackedVector2Array()
 var _region_timer: float = 0.0
 var _far_task: int = -1
 var _far_result: Dictionary = {}
@@ -31,13 +36,15 @@ func build() -> bool:
 	terrain_mat.shader = load("res://assets/shaders/terrain.gdshader")
 	terrain_mat.set_shader_parameter("noise_large", noise_large)
 	terrain_mat.set_shader_parameter("noise_detail", noise_detail)
-	for gname: String in ["grass", "field", "dirt", "gravel", "sand", "rock", "snow"]:
-		terrain_mat.set_shader_parameter("tex_%s_albedo" % gname, load("res://assets/textures/terrain/%s_albedo.png" % gname))
-		terrain_mat.set_shader_parameter("tex_%s_normal" % gname, load("res://assets/textures/terrain/%s_normal.png" % gname))
+	for gname: String in ["grass", "field", "dirt", "gravel", "sand", "rock", "sandstone", "snow", "pebbles"]:
+		PbrLibrary.bind(terrain_mat, gname, gname)
 	var rimg := Image.create_from_data(data.map_n, data.map_n, false, Image.FORMAT_L8, data.road_dist)
 	road_dist_tex = ImageTexture.create_from_image(rimg)
 	terrain_mat.set_shader_parameter("road_dist_tex", road_dist_tex)
 	terrain_mat.set_shader_parameter("map_half", data.half)
+	if data.city_mask != null:
+		terrain_mat.set_shader_parameter("city_mask_tex", ImageTexture.create_from_image(data.city_mask))
+		terrain_mat.set_shader_parameter("city_rect", Vector4(data.city_rect.x, data.city_rect.y, data.city_rect.z, data.city_rect.w))
 	terrain = TerrainStreamer.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
@@ -352,9 +359,11 @@ func _process(delta: float) -> void:
 	if _region_timer <= 0.0 and car != null:
 		_region_timer = 0.5
 		var r := data.region_at(focus.x, focus.z)
-		if r != current_region:
+		var zone := zone_at(focus)
+		if r != current_region or zone != current_zone:
 			current_region = r
-			Game.region_changed.emit(data.region_name(r))
+			current_zone = zone
+			Game.region_changed.emit(zone)
 
 
 func is_ready_near() -> bool:
@@ -397,6 +406,18 @@ func region_at(pos: Vector3) -> String:
 
 func region_id_at(pos: Vector3) -> int:
 	return data.region_at(pos.x, pos.z)
+
+
+## Zone name at pos: "Velmora · Crown Quarter" inside the city outline (CityLayout.DISTRICTS), else the region.
+## The city is not a region: weather, music and region discovery keep using region_at().
+func zone_at(pos: Vector3) -> String:
+	if _city_outline.is_empty():
+		_city_outline = CityLayout.outline()
+	var p := Vector2(pos.x, pos.z)
+	if Geometry2D.is_point_in_polygon(p, _city_outline):
+		var d := CityLayout.district_at(p)
+		return "%s · %s" % [CityLayout.NAME, String(d.get("name", "City Centre"))] if not d.is_empty() else CityLayout.NAME
+	return region_at(pos)
 
 
 func water_level_at(x: float, z: float) -> float:
@@ -456,6 +477,12 @@ func _build_teleports() -> void:
 			continue
 		var s: float = clampf(float(hit["s"]), 10.0, r.length - 10.0)
 		_teleports.append({"name": st[0], "kind": "road", "position": r.surface_point(s, r.lane_offset(1)), "forward": r.flat_tangent_at(s), "region": region_at(r.point_at(s))})
+	# Velmora: squares and circles (kind "city"), placed on the nearest city street.
+	for ct: Dictionary in CityLayout.TELEPORTS:
+		var cp := Vector3(float(ct["pos"][0]), 0.0, float(ct["pos"][1]))
+		cp.y = data.height_at(cp.x, cp.z)
+		var crp := nearest_road_point(cp, true)
+		_teleports.append({"name": ct["name"], "kind": "city", "position": crp["position"], "forward": crp["forward"], "region": region_at(cp)})
 	for reg: Dictionary in WorldLayout.REGIONS:
 		for t: Dictionary in _teleports:
 			if t["region"] == reg["name"] and t["kind"] != "road":

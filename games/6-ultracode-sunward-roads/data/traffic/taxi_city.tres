@@ -1,0 +1,34 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/traffic/traffic_vehicle_data.gd" id="1_fwmjw"]
+
+[resource]
+script = ExtResource("1_fwmjw")
+id = "taxi_city"
+display_name = "Velmora Taxi"
+model_path = "res://assets/imported/traffic/taxi_city.glb"
+mass = 1120.0
+length = 3.62
+width = 1.65
+height = 1.69
+wheelbase = 2.35
+wheel_radius = 0.29
+com_height = 0.53
+accel = 2.3
+decel = 3.3
+power_kw = 72.0
+corner_g = 0.31
+time_gap = 1.6
+limit_factor = 1.03
+allowed_classes = PackedInt32Array(7, 8, 9, 10, 11)
+allowed_regions = PackedInt32Array()
+spawn_weight = 0.1
+district_weights = {
+"downtown": 3.0,
+"old": 1.5,
+"southgate": 0.8,
+"yards": 0.4
+}
+paints = PackedStringArray("yellow")
+finishes = PackedInt32Array(0)
+horn_hz = 540.0

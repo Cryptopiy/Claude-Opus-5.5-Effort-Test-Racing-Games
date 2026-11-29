@@ -9,6 +9,7 @@ const STEP := 3.0
 const END_MARGIN := 9.0
 const MIN_RUN := 14.0
 const SHADER := preload("res://assets/shaders/sidewalk.gdshader")
+const PbrLibrary := preload("res://scripts/world/pbr_library.gd")
 
 
 class Path extends RefCounted:
@@ -17,6 +18,16 @@ class Path extends RefCounted:
 	var length := 0.0
 	var road_id := ""
 	var side := 1
+	## City walking network (scripts/pedestrians/city_walks.gd): 0 pavement, 1 node corner, 2 zebra crossing,
+	## 3 square / park walk; hubs at the two ends (-1 = none: people turn back there); a crossing's node, arm and
+	## the distance from each end to its kerb (where people wait for the signal / a gap); half the usable width.
+	var kind := 0
+	var hub := PackedInt32Array([-1, -1])
+	var node_id := ""
+	var arm := -1
+	var kerb := PackedFloat32Array([0.0, 0.0])
+	var half_w := 1.15
+	var area := ""
 
 	func finish() -> void:
 		cum.resize(pts.size())
@@ -106,6 +117,7 @@ func build(world: Node) -> void:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mat := ShaderMaterial.new()
 	mat.shader = SHADER
+	PbrLibrary.bind(mat, "s", "pavement")
 	m.surface_set_material(0, mat)
 	mesh_node = MeshInstance3D.new()
 	mesh_node.name = "Pavements"

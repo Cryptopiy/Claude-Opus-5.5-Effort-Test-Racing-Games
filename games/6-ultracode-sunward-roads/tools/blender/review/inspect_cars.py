@@ -6,7 +6,7 @@ import bpy, bmesh, math, json, os
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-PROJ = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort"
+PROJ = r"<project-dir>"
 IDS = ["kestrel_r4", "aurelia_sedan", "brute_68", "sora_s2", "castellan_gt", "vortex_x",
        "granite_rally", "ridgeback_sx", "hauler_2500", "lark_roadster"]
 dg = bpy.context.evaluated_depsgraph_get()

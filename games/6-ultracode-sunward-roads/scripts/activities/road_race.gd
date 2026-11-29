@@ -177,6 +177,7 @@ func _start_countdown(car: CarController) -> void:
 		for k in range(1, n + 1):
 			slots.append(_grid_slot(k))
 		opponents.call("spawn", manager, road, data.dir, slots, gate_s(data.gates.size() - 1), car.data)
+	_hold_signals(true)
 	var tm: Node = Game.traffic
 	if _opponent_count() > 0 and tm != null and tm.has_method("set_density_cap"):
 		tm.call("set_density_cap", RACE_TRAFFIC)
@@ -349,6 +350,7 @@ func _finish_race(_car: CarController) -> void:
 
 func _cleanup() -> void:
 	_release_hold()
+	_hold_signals(false)
 	if opponents != null:
 		var opp := opponents
 		opponents = null
@@ -372,6 +374,19 @@ func _cleanup() -> void:
 		if _node(i) != 0:
 			node.visible = i == data.gates.size() - 1 and _finish_visible_idle()
 			manager.set_gate_dim(node, 1.0)
+
+
+## A street race on a city route (RoadNetwork.routes) holds the signals of its nodes: green along the route, red
+## on the cross streets (as if the police had closed it), from the grid to the end of the race.
+func _hold_signals(on: bool) -> void:
+	if road.route_nodes.is_empty() or Game.city == null or Game.city.signals == null:
+		return
+	var sig: RefCounted = Game.city.signals
+	if on:
+		sig.hold = road.route_nodes.duplicate(true)
+		print("[activity] %s holds %d city nodes for the race" % [data.id, road.route_nodes.size()])
+	else:
+		sig.hold = {}
 
 
 ## Unfreezes the player only if the countdown hold is still the race's own: the same car, still on its grid

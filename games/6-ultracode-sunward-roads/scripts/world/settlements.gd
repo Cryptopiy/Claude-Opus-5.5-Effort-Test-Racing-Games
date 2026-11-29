@@ -52,10 +52,17 @@ func _ready() -> void:
 	print("[settlements]   rejected placements: ", planner.fails)
 
 
-func _build() -> void:
+## Extra props planned elsewhere (Velmora: scripts/city/city_items.gd), rendered and collided like our own.
+## Must run before the lamp pool reads lamp_heads (it waits for the road meshes).
+func add_items(extra: Array[Dictionary]) -> void:
+	items.append_array(extra)
+	_build(extra)
+
+
+func _build(list: Array[Dictionary] = items) -> void:
 	var scenario := get_world_3d().scenario
 	var groups: Dictionary = {}
-	for it in items:
+	for it in list:
 		var name: String = it["name"]
 		var xf: Transform3D = it["xf"]
 		var anim: String = it["anim"]
@@ -69,9 +76,10 @@ func _build() -> void:
 			_add_pad(it["xf"], it["box"])
 			continue
 		if it.get("light", false):
-			var f := -xf.basis.z
-			f.y = 0.0
-			lamp_heads.append(Transform3D(Basis.looking_at(f.normalized(), Vector3.UP), xf * LAMP_HEAD))
+			for hp: Vector3 in it.get("heads", [LAMP_HEAD]):
+				var f := -xf.basis.z if hp.z <= 0.0 else xf.basis.z
+				f.y = 0.0
+				lamp_heads.append(Transform3D(Basis.looking_at(f.normalized(), Vector3.UP), xf * hp))
 		if it.has("label"):
 			_add_label(it)
 		if anim == "rotor" or anim == "boat":
@@ -151,7 +159,7 @@ func _collider(it: Dictionary) -> void:
 			cs.transform = Transform3D(rot, xf * bb.get_center())
 		Plan.Col.CYLINDER:
 			var cyl := CylinderShape3D.new()
-			cyl.radius = Plan.CYL_RADIUS.get(name, 0.45 * minf(bb.size.x, bb.size.z)) * sc
+			cyl.radius = float(it.get("cyl_r", Plan.CYL_RADIUS.get(name, 0.45 * minf(bb.size.x, bb.size.z)))) * sc
 			cyl.height = maxf(bb.end.y * sc, 0.5)
 			cs.shape = cyl
 			cs.transform = Transform3D(rot, xf.origin + Vector3.UP * cyl.height * 0.5)
@@ -161,7 +169,7 @@ func _collider(it: Dictionary) -> void:
 		_:
 			cs.shape = _trimesh_for(name, sc)
 			cs.transform = Transform3D(rot, xf.origin)
-	_body_for(xf.origin, BARRIER_LAYER if name in Plan.BARRIER_PROPS else 1).add_child(cs)
+	_body_for(xf.origin, BARRIER_LAYER if name in Plan.BARRIER_PROPS or it.get("barrier", false) else 1).add_child(cs)
 
 
 ## Convex hull of a small prop (rocks, cacti) from the same support points the dressing colliders use, scaled

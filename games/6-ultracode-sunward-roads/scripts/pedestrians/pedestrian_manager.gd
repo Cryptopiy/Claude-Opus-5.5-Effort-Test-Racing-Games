@@ -12,13 +12,27 @@ const PropLibrary := preload("res://scripts/world/prop_library.gd")
 enum Kind { WALK, JOG, SIT, STAND, PHONE, TALK, BIKE }
 enum State { LIVE, FLEE, CALM, RETURN }
 
-const MAX_PEDS := 110
+## Pool size; outside the city the crowd target is RURAL_PEDS x density (as before the city).
+const MAX_PEDS := 300
+const RURAL_PEDS := 110
 const CAP_PER_LOOK := 24
 const SPAWN_MIN := 100.0
 const SPAWN_MAX := 230.0
 const DESPAWN := 290.0
-const ANIM_RANGE := 70.0
-const MAX_ANIMATED := 44
+const ANIM_RANGE := 90.0
+const MAX_ANIMATED := 150
+## Velmora (player inside CityLayout.outline()): a denser crowd kept close (docs/CITY_DESIGN.md 9): target
+## CITY_PEDS x density x hour factor (x0.35 at night), spawned CITY_SPAWN_MIN..MAX m out of view (in view only
+## beyond CITY_VIEW_SPAWN m, where buildings and distance hide the pop), released beyond CITY_DESPAWN.
+const CITY_PEDS := 175
+const CITY_SPAWN_MIN := 24.0
+const CITY_SPAWN_MAX := 140.0
+const CITY_DESPAWN := 165.0
+const CITY_VIEW_SPAWN := 80.0
+const CityWalks := preload("res://scripts/pedestrians/city_walks.gd")
+const CityLayout := preload("res://scripts/city/city_layout.gd")
+const CitySignals := preload("res://scripts/city/city_signals.gd")
+const LaneGraph := preload("res://scripts/traffic/lane_graph.gd")
 const RUN_SPEED := 6.6
 const LOOK_T := 1.9
 const QUALITY_FACTOR: Array[float] = [0.4, 0.7, 1.0, 1.25]
@@ -76,6 +90,17 @@ var _bike_roads: Array[RoadNetwork.Road] = []
 var _bike_nodes: Array[Vector2] = []
 var _bike_juncs := {}
 var _bike_ends := {}
+var _walks: CityWalks
+var _city_outline := PackedVector2Array()
+var _city_mode := false
+var _burst := 0.0
+var _zebra_since := {}
+var _zinfo := {}
+var _stat_xing := 0
+var _stat_xing_bad := 0
+var _stat_xing_giveup := 0
+var _update_us := 0.0
+var _prof_us := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])   # (spawn+target, step loop, overtakes, buffers)
 
 
 class Ped extends RefCounted:
@@ -114,6 +139,11 @@ class Ped extends RefCounted:
 	var off := 3.0
 	var ofs := Vector3.ZERO
 	var turn_cd := 0.0
+	## City zebra: 0 not at one, 1 waiting at the kerb, 2 on the crossing (holding the zebra); seconds waited.
+	var xing := 0
+	var xwait := 0.0
+	var zb_node := ""
+	var zb_arm := -1
 
 
 func _ready() -> void:
@@ -170,8 +200,11 @@ func _build_paths() -> void:
 	for pth in _paths:
 		total += pth.length
 	print("[pedestrians] %d pavement runs, %.0f m" % [_paths.size(), total])
+	_build_city_walks()
 	for pi in _paths.size():
 		var p := _paths[pi]
+		if p.kind == CityWalks.PathKind.CROSSING:
+			continue   # (nobody appears in the middle of a road)
 		var s := 0.0
 		while s < p.length:
 			var q := p.at(s)
@@ -210,7 +243,189 @@ func active_count() -> int:
 
 func get_stats() -> Dictionary:
 	return {"active": _active.size(), "target": _target, "animated": _animated, "paths": _paths.size(),
-		"flee_events": _stat_flee, "insurance_events": _stat_insure, "spawned": _stat_spawned}
+		"flee_events": _stat_flee, "insurance_events": _stat_insure, "spawned": _stat_spawned,
+		"city": _city_mode, "crossings": _stat_xing, "crossings_against_signal": _stat_xing_bad,
+		"crossing_giveups": _stat_xing_giveup, "update_ms": _update_us / 1000.0, "prof_us": _prof_us,
+		"city_paths": _walks.paths.size() if _walks != null else 0, "city_hubs": _walks.hubs.size() if _walks != null else 0}
+
+
+## The city walking network (null without Velmora).
+func city_walks() -> RefCounted:
+	return _walks
+
+
+# ----------------------------------------------------------------- city walks
+
+func _build_city_walks() -> void:
+	var t0 := Time.get_ticks_msec()
+	var cw := CityWalks.new()
+	if not cw.build(Game.world):
+		return
+	_walks = cw
+	_city_outline = CityLayout.outline()
+	var total := 0.0
+	var kinds := [0, 0, 0, 0]
+	for p in cw.paths:
+		total += p.length
+		kinds[p.kind] += 1
+		_paths.append(p)
+	print("[pedestrians] city: %d paths (%d pavements, %d corners, %d zebras, %d square walks), %.0f m, %d hubs, %d places (%d ms)" % [
+		cw.paths.size(), kinds[0], kinds[1], kinds[2], kinds[3], total, cw.hubs.size(), cw.spots.size(), Time.get_ticks_msec() - t0])
+
+
+## At the end of path p (end e, overshoot `over` m): continue on another path of the hub there. False at a dead end.
+func _next_path(p: Ped, e: int, over: float) -> bool:
+	var path := p.path
+	if _walks == null or path.hub[e] < 0:
+		return false
+	var opts: PackedInt32Array = _walks.hubs[path.hub[e]]
+	var total := 0.0
+	for pe in opts:
+		var q: Paths.Path = _walks.paths[pe >> 1]
+		if q != path:
+			total += 0.45 if q.kind == CityWalks.PathKind.CROSSING else 1.0
+	if total <= 0.0:
+		return false
+	var pick := _rng.randf() * total
+	for pe in opts:
+		var q: Paths.Path = _walks.paths[pe >> 1]
+		if q == path:
+			continue
+		pick -= 0.45 if q.kind == CityWalks.PathKind.CROSSING else 1.0
+		if pick > 0.0:
+			continue
+		var start := (pe & 1) == 0
+		p.path = q
+		p.dir = 1 if start else -1
+		p.s = clampf(over if start else q.length - over, 0.0, q.length)
+		var lw := clampf(absf(p.lat_home), 0.0, maxf(q.half_w - 0.35, 0.0))
+		if q.kind == CityWalks.PathKind.CROSSING:
+			lw = minf(lw, 0.35)
+		p.lat_home = lw * float(p.dir)
+		p.lat_target = p.lat_home
+		return true
+	return false
+
+
+## Distance along crossing path `path` (in walking direction dir) from its start to the kerb where people wait.
+func _kerb_s(path: Paths.Path, dir: int) -> float:
+	return path.kerb[0] if dir > 0 else path.length - path.kerb[1]
+
+
+func _zebra_enter(p: Ped) -> void:
+	var city: Node = Game.city
+	p.xing = 2
+	p.zb_node = p.path.node_id
+	p.zb_arm = p.path.arm
+	_stat_xing += 1
+	if city == null:
+		return
+	var sig: CitySignals = city.signals
+	if sig != null and sig.has(p.zb_node) and not sig.flashing(p.zb_node) and sig.ped_state(p.zb_node, p.zb_arm) != CitySignals.Ped.WALK:
+		_stat_xing_bad += 1
+	var a: PackedInt32Array = city.zebra_peds.get(p.zb_node, PackedInt32Array())
+	if a.size() <= p.zb_arm:
+		a.resize(p.zb_arm + 1)
+	if a[p.zb_arm] == 0:
+		_zebra_since[p.zb_node + "#" + str(p.zb_arm)] = Time.get_ticks_msec()
+	a[p.zb_arm] += 1
+	city.zebra_peds[p.zb_node] = a
+
+
+func _zebra_leave(p: Ped) -> void:
+	if p.xing == 2 and Game.city != null:
+		var a: PackedInt32Array = Game.city.zebra_peds.get(p.zb_node, PackedInt32Array())
+		if p.zb_arm < a.size():
+			a[p.zb_arm] = maxi(a[p.zb_arm] - 1, 0)
+			Game.city.zebra_peds[p.zb_node] = a
+	p.xing = 0
+	p.xwait = 0.0
+	p.zb_node = ""
+	p.zb_arm = -1
+
+
+## May person p step onto the crossing `path` now? On a signal: WALK with time left to get across; elsewhere a
+## safe gap. Never while a vehicle is on the zebra, in the node heading for it, or coming at it too close to stop.
+func _cross_ok(path: Paths.Path, p: Ped) -> bool:
+	var city: Node = Game.city
+	if city == null:
+		return true
+	var nid := path.node_id
+	var arm := path.arm
+	var sig: CitySignals = city.signals
+	var signal_on := sig != null and sig.has(nid) and not sig.flashing(nid)
+	var spd := maxf(p.top_speed, 1.5)
+	if signal_on:
+		if sig.ped_state(nid, arm) != CitySignals.Ped.WALK:
+			return false
+		if sig.ped_time_left(nid, arm) < (path.length - path.kerb[0] - path.kerb[1]) / spd + 1.0:
+			return false
+	elif city.zebra_busy(nid, arm) and Time.get_ticks_msec() - int(_zebra_since.get(nid + "#" + str(arm), 0)) > 6000:
+		return false   # (a steady stream of people would hold the cars for good: the next ones wait for a gap)
+	var zi := _zebra_info(path)
+	if zi.is_empty():
+		return true
+	var zc: Vector2 = zi["c"]
+	var u: Vector2 = zi["u"]
+	var hw: float = zi["hw"]
+	var in_dir: int = zi["in_dir"]
+	var pc := Game.player_car
+	if pc != null and is_instance_valid(pc):
+		var rel := Vector2(pc.global_position.x - zc.x, pc.global_position.z - zc.y)
+		var vel := Vector2(pc.linear_velocity.x, pc.linear_velocity.z)
+		if rel.length() < maxf(10.0, vel.length() * 3.5) and (vel.length() < 1.0 and rel.length() < 6.0 or vel.dot(-rel) > 0.0):
+			return false
+	var tm: Node = Game.traffic
+	if tm == null:
+		return true
+	for w: RefCounted in tm.vehicles:
+		var wp: Vector3 = w.position
+		var rel2 := Vector2(wp.x - zc.x, wp.z - zc.y)
+		if rel2.length_squared() > 4900.0:
+			continue
+		var along := rel2.dot(u)
+		var lat := absf(rel2.dot(Vector2(-u.y, u.x)))
+		var wl: float = w.length
+		if absf(along) < wl * 0.5 + 2.2 and lat < hw + 1.0:
+			return false   # on the zebra
+		var cn: LaneGraph.Connector = w.conn
+		if cn != null and cn.junction != null and cn.junction.node_id == nid and cn.arm_out == arm:
+			return false   # in the node, turning towards it
+		var ch: LaneGraph.Connector = w.choice
+		if w.go and ch != null and ch.junction != null and ch.junction.node_id == nid and (ch.arm_out == arm or ch.arm_in == arm):
+			return false   # holds a go through it
+		var ln: LaneGraph.Lane = w.lane
+		if cn == null and ln != null and ln.road.id == path.road_id and ln.dir == in_dir and along > -1.0 and lat < hw + 2.0:
+			var sp: float = w.speed
+			var room := along - wl * 0.5 - 2.0
+			if signal_on:
+				if sp * sp / 8.0 > room - 1.0 and sp > 0.5:
+					return false   # could not stop for its red before the zebra
+			elif (sp > 1.0 and room < maxf(22.0, sp * 4.5)) or (room < 10.0 and float(w.wait_t) > 6.0):
+				return false
+	return true
+
+
+## Zebra of a crossing path: centre, outward road direction (away from the node), half width, lane dir of the
+## traffic arriving at the node.
+func _zebra_info(path: Paths.Path) -> Dictionary:
+	if _zinfo.has(path):
+		return _zinfo[path]
+	var out := {}
+	var r: RoadNetwork.Road = Game.world.data.network.get_road(path.road_id)
+	if r != null:
+		var at_start := r.j_start.has("node") and String(r.j_start["node"]) == path.node_id
+		var s := CityWalks.ZEBRA_S if at_start else r.length - CityWalks.ZEBRA_S
+		var q := r.point_at(s)
+		var t := r.flat_tangent_at(s)
+		var u := Vector2(t.x, t.z) * (1.0 if at_start else -1.0)
+		out = {"c": Vector2(q.x, q.z), "u": u, "hw": r.kerb_hw(), "in_dir": -1 if at_start else 1}
+	_zinfo[path] = out
+	return out
+
+
+func _in_city(pp: Vector3) -> bool:
+	return _walks != null and Geometry2D.is_point_in_polygon(Vector2(pp.x, pp.z), _city_outline)
 
 
 func set_auto_spawn(on: bool) -> void:
@@ -290,6 +505,7 @@ func _acquire() -> Ped:
 
 
 func _release(p: Ped) -> void:
+	_zebra_leave(p)
 	if p.spot >= 0 and p.spot < _spot_busy.size():
 		_spot_busy[p.spot] = 0
 	p.spot = -1
@@ -318,6 +534,8 @@ func _init_ped(p: Ped, kind: int, look: int) -> void:
 	p.turn_cd = 0.0
 	p.acc = 0.0
 	p.flee_cd = 0.0
+	p.xing = 0
+	p.xwait = 0.0
 	p.run_speed = _rng.randf_range(5.8, 7.6)
 	p.top_speed = 1.45 * clampf(p.h, 0.8, 1.1) * _rng.randf_range(0.7, 1.15)
 	if kind == Kind.JOG:
@@ -334,11 +552,16 @@ func _process(delta: float) -> void:
 	var car := Game.player_car
 	if car == null or not is_instance_valid(car):
 		return
+	var t_us := Time.get_ticks_usec()
 	var pp := car.global_position
-	if _last_player != Vector3.INF and pp.distance_to(_last_player) > 250.0:
-		for p: Ped in _active.duplicate():
-			if not p.test:
-				_release(p)
+	if _last_player == Vector3.INF or pp.distance_to(_last_player) > 250.0:
+		if _last_player != Vector3.INF:
+			for p: Ped in _active.duplicate():
+				if not p.test:
+					_release(p)
+		_burst = 3.0   # (after a teleport / load the street fills at once, in view too)
+		_city_mode = _in_city(pp)
+	_burst -= _dt
 	_last_player = pp
 	_gather_cars()
 	_t_target -= _dt
@@ -358,31 +581,48 @@ func _process(delta: float) -> void:
 	var cam := _camera()
 	var anim_pos := pp if cam == null else cam.global_position
 	_animated = 0
+	var despawn := CITY_DESPAWN if _city_mode else DESPAWN
+	var t_lp := Time.get_ticks_usec()
 	for p: Ped in _active.duplicate():
 		var d2 := Vector2(p.pos.x - pxz.x, p.pos.z - pxz.y).length_squared()
-		if not p.test and d2 > DESPAWN * DESPAWN:
+		if not p.test and d2 > despawn * despawn:
 			_release(p)
 			continue
 		p.acc += _dt
 		var near_car := false
 		for i in _cp.size():
-			var r := _cs[i] * 2.5 + 40.0
+			var r := _cs[i] * 2.5 + (15.0 if _city_mode else 40.0)   # (a parked player threatens nobody)
 			if (p.pos.x - _cp[i].x) * (p.pos.x - _cp[i].x) + (p.pos.z - _cp[i].y) * (p.pos.z - _cp[i].y) < r * r:
 				near_car = true
 				break
-		if not near_car and d2 > 110.0 * 110.0 and p.acc < 0.034:
+		# (step LOD: away from every car a person moves 1.4 m/s, so 20 Hz past 35 m and 10 Hz past 110 m is
+		# invisible; the walk cycle itself still advances every frame in _write_buffers)
+		if not near_car and p.state == State.LIVE and p.xing != 2 and \
+				((d2 > 110.0 * 110.0 and p.acc < 0.1) or (d2 > 35.0 * 35.0 and p.acc < 0.05) or
+				(p.kind >= Kind.SIT and p.kind != Kind.BIKE and p.acc < 0.2)):
 			continue
 		var dt := p.acc
 		p.acc = 0.0
 		_step(p, dt, do_over, near_car)
+	var t_ov := Time.get_ticks_usec()
 	_update_overtakes(do_over)
-	_write_buffers(anim_pos)
+	var t_wr := Time.get_ticks_usec()
+	_write_buffers(anim_pos, Vector2.ZERO if cam == null else Vector2(-cam.global_basis.z.x, -cam.global_basis.z.z).normalized())
+	var t_end := Time.get_ticks_usec()
+	_update_us = lerpf(_update_us, float(t_end - t_us), 0.05)
+	_prof_us[3] = lerpf(_prof_us[3], float(t_end - t_wr), 0.05)
+	_prof_us[2] = lerpf(_prof_us[2], float(t_wr - t_ov), 0.05)
+	_prof_us[1] = lerpf(_prof_us[1], float(t_ov - t_lp), 0.05)
+	_prof_us[0] = lerpf(_prof_us[0], float(t_lp - t_us), 0.05)
 
 
 func _update_target() -> void:
+	var pc := Game.player_car
+	if pc != null and is_instance_valid(pc):
+		_city_mode = _in_city(pc.global_position)
 	var f := effective_density()
-	if Game.benchmark_mode:
-		f = 0.0
+	if Game.benchmark_mode and not _city_mode:
+		f = 0.0   # (the city benchmarks run with the crowd: it is part of the city's frame cost)
 	var q := clampi(int(Settings.get_value("quality", 2)), 0, 3)
 	f *= QUALITY_FACTOR[q]
 	var env: Node = Game.env
@@ -390,7 +630,15 @@ func _update_target() -> void:
 		if env.is_night():
 			f *= 0.35
 		f *= 1.0 - 0.8 * clampf(float(env.get_precipitation()), 0.0, 1.0)
-	_target = int(round(float(MAX_PEDS) * clampf(f, 0.0, 1.3)))
+	if _city_mode:
+		# rush hours full, the rest of the day a little quieter
+		var h := Game.get_time_of_day()
+		var hf := 1.0 if (h >= 7.5 and h < 10.0) or (h >= 16.5 and h < 19.5) else (0.85 if h >= 10.0 and h < 16.5 else 0.7)
+		if env != null and env.is_night():
+			hf = 1.0   # the night factor above already gives the x0.35 crowd
+		_target = int(round(float(CITY_PEDS) * clampf(f * hf, 0.0, 1.3)))
+	else:
+		_target = int(round(float(RURAL_PEDS) * clampf(f, 0.0, 1.3)))
 
 
 func _gather_cars() -> void:
@@ -600,19 +848,53 @@ func _walk(p: Ped, dt: float) -> void:
 	var path := p.path
 	if path == null:
 		return
-	p.speed = move_toward(p.speed, p.top_speed, 1.5 * dt)
+	var top := p.top_speed
+	if path.kind == CityWalks.PathKind.CROSSING:
+		if p.xing != 2:
+			var ks := _kerb_s(path, p.dir)
+			if (ks - p.s) * float(p.dir) < 0.6 + p.speed * 0.4:
+				if _cross_ok(path, p):
+					_zebra_enter(p)
+				else:
+					# waiting at the kerb, facing the road; after a long wait they walk on elsewhere
+					p.xing = 1
+					p.xwait += dt
+					p.speed = move_toward(p.speed, 0.0, 4.0 * dt)
+					p.s = move_toward(p.s, ks - float(p.dir) * 0.3, p.speed * dt + 0.002)
+					if p.xwait > 80.0:
+						_stat_xing_giveup += 1
+						p.xing = 0
+						p.xwait = 0.0
+						p.dir = -p.dir
+						p.lat_home = -p.lat_home
+						p.lat_target = p.lat_home
+					_place_on_path(p, path, dt)
+					p.mode = 0 if p.speed < 0.2 else 1
+					return
+		top = maxf(top, 1.5)
+	p.speed = move_toward(p.speed, top, 1.5 * dt)
 	p.s += float(p.dir) * p.speed * dt
 	if p.s <= 0.0 or p.s >= path.length:
-		p.s = clampf(p.s, 0.0, path.length)
-		p.dir = -p.dir
-		p.lat_home = -p.lat_home
-		p.lat_target = p.lat_home
-	p.lat = move_toward(p.lat, p.lat_target, 1.1 * dt)
-	var t := path.tangent(p.s) * float(p.dir)
-	var q := path.at(p.s) + _perp(path.tangent(p.s)) * p.lat
-	p.pos = q
-	_face(p, Vector2(t.x, t.z), dt, 9.0)
+		var e := 0 if p.s <= 0.0 else 1
+		var over := -p.s if e == 0 else p.s - path.length
+		_zebra_leave(p)
+		if _next_path(p, e, over):
+			path = p.path
+		else:
+			p.s = clampf(p.s, 0.0, path.length)
+			p.dir = -p.dir
+			p.lat_home = -p.lat_home
+			p.lat_target = p.lat_home
+	_place_on_path(p, path, dt)
 	p.mode = 2 if p.kind == Kind.JOG else 1
+
+
+func _place_on_path(p: Ped, path: Paths.Path, dt: float) -> void:
+	p.lat = move_toward(p.lat, p.lat_target, 1.1 * dt)
+	var tn := path.tangent(p.s)
+	var t := tn * float(p.dir)
+	p.pos = path.at(p.s) + Vector3(-tn.z, 0.0, tn.x) * p.lat
+	_face(p, Vector2(t.x, t.z), dt, 9.0)
 
 
 func _bike_point(p: Ped) -> Vector3:
@@ -720,12 +1002,21 @@ func _hold_home(p: Ped, dt: float) -> void:
 func _update_overtakes(do_over: bool) -> void:
 	if not do_over:
 		return
+	# (walkers bucketed by path: the city crowd made the all-pairs loop a 40k-step spike)
+	var by_path := {}
+	for p in _active:
+		if p.state != State.LIVE or p.path == null or (p.kind != Kind.WALK and p.kind != Kind.JOG):
+			continue
+		if by_path.has(p.path):
+			(by_path[p.path] as Array).append(p)
+		else:
+			by_path[p.path] = [p]
 	for p in _active:
 		if p.state != State.LIVE or p.path == null or (p.kind != Kind.WALK and p.kind != Kind.JOG):
 			continue
 		var blocked := false
-		for q in _active:
-			if q == p or q.path != p.path or q.dir != p.dir or q.state != State.LIVE:
+		for q: Ped in by_path[p.path]:
+			if q == p or q.dir != p.dir:
 				continue
 			var gap := (q.s - p.s) * float(p.dir)
 			if gap > 0.0 and gap < 3.2 and q.speed < p.speed - 0.1 and absf(q.lat - p.lat) < 0.7:
@@ -753,6 +1044,9 @@ func _spawn_pass(pp: Vector3) -> void:
 		if _t_spots <= 0.0:
 			_t_spots = 2.0
 			_build_spots()
+	if _city_mode:
+		_spawn_city(pxz, live)
+		return
 	if not _bike_nodes.is_empty() and _rng.randf() < 0.18:
 		var bikes := 0
 		for p in _active:
@@ -785,7 +1079,59 @@ func _spawn_pass(pp: Vector3) -> void:
 		return
 
 
-func _spawn_bike(pxz: Vector2) -> bool:
+## City crowd: several people per pass while far below the target, walkers on the city paths, a share at the
+## places (benches, stops, doors, square and station crowds) and some cyclists on the streets.
+func _spawn_city(pxz: Vector2, live: int) -> void:
+	var burst := _burst > 0.0
+	var lo := 8.0 if burst else CITY_SPAWN_MIN
+	var n := clampi((_target - live) / 6, 1, 12 if burst else 5)
+	var cand: Array[int] = []
+	for i in _node_pos.size():
+		var d := _node_pos[i].distance_to(pxz)
+		if d > lo and d < CITY_SPAWN_MAX:
+			cand.append(i)
+	var statics := 0
+	var bikes := 0
+	for p in _active:
+		if not p.test:
+			if p.kind >= Kind.SIT and p.kind != Kind.BIKE:
+				statics += 1
+			elif p.kind == Kind.BIKE:
+				bikes += 1
+	for k in n:
+		if live >= _target:
+			return
+		var r := _rng.randf()
+		if r < 0.08 and not _bike_nodes.is_empty() and float(bikes) < float(_target) * 0.06:
+			if _spawn_bike(pxz, lo, CITY_SPAWN_MAX, burst):
+				bikes += 1
+				live += 1
+				continue
+		if r < 0.45 and not _spot_pos.is_empty() and float(statics) < float(_target) * 0.35:
+			var before := _active.size()
+			if _spawn_spot(pxz, lo, CITY_SPAWN_MAX, burst):
+				statics += _active.size() - before
+				live += _active.size() - before
+				continue
+		if cand.is_empty():
+			continue
+		for attempt in 6:
+			var i := cand[_rng.randi() % cand.size()]
+			var path := _paths[_node_path[i]]
+			var s := clampf(_node_s[i] + _rng.randf_range(-5.0, 5.0), 0.0, path.length)
+			var q := path.at(s)
+			var dq := Vector2(q.x, q.z).distance_to(pxz)
+			if (not burst and not spawn_in_view and dq < CITY_VIEW_SPAWN and _in_view(q)) or _taken(q, 1.6):
+				continue
+			var before2 := _active.size()
+			_spawn_walker(path, s, live)
+			live += _active.size() - before2
+			break
+
+
+func _spawn_bike(pxz: Vector2, lo := -1.0, hi := SPAWN_MAX, any_view := false) -> bool:
+	if lo < 0.0:
+		lo = spawn_min
 	for attempt in 10:
 		var n := _bike_nodes[_rng.randi() % _bike_nodes.size()]
 		var r := _bike_roads[0]
@@ -795,9 +1141,9 @@ func _spawn_bike(pxz: Vector2) -> bool:
 		var s := n.y + _rng.randf_range(-10.0, 10.0)
 		var q := r.point_at(s)
 		var d := Vector2(q.x, q.z).distance_to(pxz)
-		if d < spawn_min or d > SPAWN_MAX or (not spawn_in_view and _in_view(q)) or _taken(q, 6.0):
+		if d < lo or d > hi or (not spawn_in_view and not any_view and _in_view(q) and (not _city_mode or d < CITY_VIEW_SPAWN)) or _taken(q, 6.0):
 			continue
-		var look := _free_look(_rng.randi() % Meshes.VARIANTS.size())
+		var look := _pick_look(Kind.BIKE)
 		var p := _acquire()
 		if look < 0 or p == null:
 			if p != null:
@@ -819,11 +1165,13 @@ func _spawn_bike(pxz: Vector2) -> bool:
 	return false
 
 
-func _spawn_spot(pxz: Vector2) -> bool:
+func _spawn_spot(pxz: Vector2, lo := -1.0, hi := SPAWN_MAX, any_view := false) -> bool:
+	if lo < 0.0:
+		lo = spawn_min
 	for attempt in 8:
 		var i := _rng.randi() % _spot_pos.size()
 		var d := _spot_pos[i].distance_to(pxz)
-		if d < spawn_min or d > SPAWN_MAX or _spot_busy[i] != 0:
+		if d < lo or d > hi or _spot_busy[i] != 0:
 			continue
 		var sp := _spots[i]
 		var members: PackedInt32Array = _spot_groups[int(sp["group"])]
@@ -831,11 +1179,11 @@ func _spawn_spot(pxz: Vector2) -> bool:
 		for m in members:
 			if _spot_busy[m] != 0:
 				ok = false
-		if not ok or (not spawn_in_view and _in_view(sp["pos"])):
+		if not ok or (not spawn_in_view and not any_view and _in_view(sp["pos"]) and (not _city_mode or d < CITY_VIEW_SPAWN)):
 			continue
 		for m in members:
 			var ms := _spots[m]
-			var look := _free_look(_rng.randi() % Meshes.VARIANTS.size())
+			var look := _pick_look(int(ms["kind"]))
 			var p := _acquire()
 			if look < 0 or p == null:
 				if p != null:
@@ -844,6 +1192,9 @@ func _spawn_spot(pxz: Vector2) -> bool:
 			_init_ped(p, int(ms["kind"]), look)
 			p.spot = m
 			p.phone = bool(ms["phone"])
+			if ms.get("snap", false):
+				ms["pos"] = _on_surface(ms["pos"])   # (the colliders exist once the player is near)
+				ms["snap"] = false
 			p.home = ms["pos"]
 			p.home_yaw = float(ms["yaw"]) + _rng.randf_range(-0.12, 0.12)
 			p.pos = p.home
@@ -876,6 +1227,20 @@ func _cull_one(pp: Vector3) -> void:
 		_release(worst)
 
 
+## A look with room left in its MultiMesh; walk-only looks (pram, cane) only for walkers.
+func _pick_look(kind: int) -> int:
+	var n := Meshes.VARIANTS.size()
+	var start := _rng.randi() % n
+	for k in n:
+		var i := (start + k) % n
+		if _look_count[i] >= CAP_PER_LOOK - 1:
+			continue
+		if kind != Kind.WALK and bool(Meshes.VARIANTS[i].get("walk_only", false)):
+			continue
+		return i
+	return -1
+
+
 func _free_look(start: int) -> int:
 	var n := Meshes.VARIANTS.size()
 	for k in n:
@@ -890,7 +1255,7 @@ func _spawn_walker(path: Paths.Path, s: float, live: int) -> void:
 	var kind := Kind.JOG if r < 0.14 else Kind.WALK
 	var paired := kind == Kind.WALK and r > 0.62 and live + 2 <= _target + 1
 	var dir := 1 if _rng.randf() < 0.5 else -1
-	var look := _free_look(_rng.randi() % Meshes.VARIANTS.size())
+	var look := _pick_look(kind)
 	if look < 0:
 		return
 	var p := _acquire()
@@ -900,7 +1265,7 @@ func _spawn_walker(path: Paths.Path, s: float, live: int) -> void:
 	p.path = path
 	p.s = s
 	p.dir = dir
-	p.lat_home = (0.75 if paired else 0.55) * float(dir)
+	p.lat_home = minf(0.75 if paired else 0.55, maxf(path.half_w - 0.35, 0.2)) * float(dir)
 	p.lat = p.lat_home
 	p.lat_target = p.lat_home
 	p.pos = path.at(s)
@@ -909,7 +1274,7 @@ func _spawn_walker(path: Paths.Path, s: float, live: int) -> void:
 	p.speed = p.top_speed
 	_stat_spawned += 1
 	if paired:
-		var look2 := _free_look(_rng.randi() % Meshes.VARIANTS.size())
+		var look2 := _pick_look(kind)
 		var p2 := _acquire()
 		if look2 >= 0 and p2 != null:
 			_init_ped(p2, kind, look2)
@@ -1017,8 +1382,45 @@ func _build_spots() -> void:
 					else:
 						_add_spot(cc, yaw + PI + crng.randf_range(-0.3, 0.3), _stand_kind())
 	_build_quay_spots(crng)
+	_build_city_spots()
 	_spot_busy.resize(_spots.size())
 	print("[pedestrians] %d places for people (%d groups)" % [_spots.size(), _spot_groups.size()])
+
+
+## Places in Velmora found by CityWalks: benches, the fountain rim, bus shelters, kiosk queue, shop doors, and the
+## crowds on the squares and in front of the station.
+func _build_city_spots() -> void:
+	if _walks == null:
+		return
+	var n0 := _spots.size()
+	for sp: Dictionary in _walks.spots:
+		var pos: Vector3 = sp["pos"]
+		var yaw: float = sp["yaw"]
+		match String(sp["kind"]):
+			"sit":
+				_add_spot(pos + Vector3(0.0, float(sp.get("lift", 0.0)), 0.0), yaw, Kind.SIT, -1, _rng.randf() < 0.3)
+			"stand":
+				_add_spot(pos, yaw, _stand_kind())
+				_spots[_spots.size() - 1]["snap"] = true
+			"talk":
+				var t0 := _spots.size()
+				_add_circle(pos, int(sp.get("n", 2)), 0.75, Kind.TALK)
+				for t in range(t0, _spots.size()):
+					_spots[t]["snap"] = true
+	print("[pedestrians] %d city places" % (_spots.size() - n0))
+
+
+## Standing places sit on whatever is under them (the raised pavement and the square paving are road / city
+## colliders above the height grid). One ray per place, the first time someone takes it (the road colliders
+## are only there once the player is near, not when the places are built).
+func _on_surface(pos: Vector3) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return pos
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.8, pos + Vector3.DOWN * 0.6, 1))
+	if not hit.is_empty():
+		pos.y = (hit["position"] as Vector3).y
+	return pos
 
 
 func _build_quay_spots(crng: RandomNumberGenerator) -> void:
@@ -1047,10 +1449,14 @@ func _build_quay_spots(crng: RandomNumberGenerator) -> void:
 
 # ----------------------------------------------------------------- rendering
 
-func _write_buffers(anim_pos: Vector3) -> void:
+func _write_buffers(anim_pos: Vector3, fwd: Vector2) -> void:
 	_look_count.fill(0)
 	var nb := 0
 	for p in _active:
+		# (nobody more than 8 m behind the camera is drawn: it halves the buffer writes; a person's shadow is a few
+		# metres long, so it never reaches the view from there)
+		if (p.pos.x - anim_pos.x) * fwd.x + (p.pos.z - anim_pos.z) * fwd.y < -8.0:
+			continue
 		var li := p.look
 		var n := _look_count[li]
 		if n >= CAP_PER_LOOK:

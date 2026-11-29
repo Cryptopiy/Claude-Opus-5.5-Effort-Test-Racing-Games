@@ -12,6 +12,7 @@ var _time_slider: HSlider
 var _weather_box: HFlowContainer
 var _weather_buttons: Dictionary = {}
 var _scale_buttons: Dictionary = {}
+var _quality_buttons: Array[Button] = []
 var _env_note: Label
 var _dragging: bool = false
 
@@ -32,6 +33,9 @@ func _build() -> void:
 	panel.offset_right = -28
 	panel.offset_left = -28 - 440
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# a little above centre so the taller panel (graphics row) clears the speedometer
+	panel.offset_top = -70
+	panel.offset_bottom = -70
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(panel)
 	var v := Style.vbox(10)
@@ -86,6 +90,20 @@ func _build() -> void:
 	_weather_box.add_theme_constant_override("h_separation", 6)
 	_weather_box.add_theme_constant_override("v_separation", 6)
 	v.add_child(_weather_box)
+
+	# graphics preset, switchable while driving to compare looks (the same Settings key as the pause menu)
+	v.add_child(_caps_row("Graphics"))
+	var qr := Style.hbox(6)
+	var qg := ButtonGroup.new()
+	for i in 4:
+		var b := Style.button(["Low", "Medium", "High", "Ultra"][i], func() -> void: Settings.set_value("quality", i), 0, 40)
+		b.toggle_mode = true
+		b.button_group = qg
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 18)
+		_quality_buttons.append(b)
+		qr.add_child(b)
+	v.add_child(qr)
 	v.add_child(Style.spacer(2))
 	v.add_child(Style.hint_bar([["Esc", "Close"], ["1-5", "Weather"], ["N", "Panel"]]))
 
@@ -173,6 +191,9 @@ func _sync_scale() -> void:
 			best = v
 	for v: float in _scale_buttons:
 		(_scale_buttons[v] as Button).set_pressed_no_signal(v == best)
+	var qi := int(Settings.get_value("quality", 2))
+	for i in _quality_buttons.size():
+		_quality_buttons[i].set_pressed_no_signal(i == qi)
 
 
 func _process(_delta: float) -> void:

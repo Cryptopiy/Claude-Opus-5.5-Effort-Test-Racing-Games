@@ -3,7 +3,8 @@ extends Node
 ## dressing_nature_meshes.gd far_arrays) must weigh like the model at the ~600 m cross-fade. In the game's own
 ## lighting, AA and fog it draws a 5 x 5 grid of the model and of the stand-in 600 m away against a pale
 ## hillside backdrop and compares their integrated contrast ("ink": sum of backdrop minus pixel luminance);
-## the ratio is what SPECIES.far_k calibrates. Also saves 60 m model / stand-in / old placeholder sheets.
+## the ratio is what SPECIES.far_k calibrates. The 600 m model is the prop's decimated level (<Prop>_Low) where
+## it has one, since that is the level the stand-in replaces. Also saves 60 m model / stand-in / old placeholder sheets.
 ## Prints FAR_LOD_OK or FAR_LOD_FAIL. -- --shot-dir=res://qa_output/dressing/far_lod
 
 const PropLibrary := preload("res://scripts/world/prop_library.gd")
@@ -76,7 +77,9 @@ func _run() -> void:
 	for dist: float in [60.0, 600.0]:
 		for nm in NAMES:
 			var bb := PropLibrary.aabb(nm)
-			var near_mesh := PropLibrary.mesh(nm)
+			# at 600 m the stand-in takes over from the decimated level where the prop has one
+			var low_mesh := PropLibrary.low(nm)
+			var near_mesh := PropLibrary.mesh(nm) if dist < 100.0 or low_mesh == null else low_mesh
 			var far_mesh: Mesh = Rules.far_meshes[nm]
 			# measure without the cross-fade
 			Mats.set_mesh_lod(near_mesh, Vector3.ZERO)

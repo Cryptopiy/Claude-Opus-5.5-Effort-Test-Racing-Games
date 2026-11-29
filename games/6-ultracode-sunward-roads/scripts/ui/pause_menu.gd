@@ -30,6 +30,7 @@ var _load_button: Button
 var _settings_first: Control
 var _quality_buttons: Array[Button] = []
 var _setting_widgets: Dictionary = {}
+var _choice_buttons: Dictionary = {}   # setting key -> Array[Button]
 
 
 func _init() -> void:
@@ -160,7 +161,7 @@ func _refresh_overview() -> void:
 	var car := Game.player_car
 	var region := "-"
 	if car and is_instance_valid(car) and Game.world:
-		region = Game.world.region_at(car.global_position)
+		region = Game.world.call("zone_at", car.global_position) if Game.world.has_method("zone_at") else Game.world.region_at(car.global_position)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 60)
@@ -247,6 +248,9 @@ func _build_settings() -> Control:
 	_toggle(v, "vsync", "V-Sync")
 	_toggle(v, "fullscreen", "Fullscreen")
 	_slider(v, "render_scale", "Render scale", 0.5, 1.0, 0.05)
+	_choice(v, "aa_mode", "Anti-aliasing", Settings.AA_MODES)
+	_choice(v, "upscaler", "Upscaler", Settings.UPSCALERS)
+	_slider(v, "sharpness", "Sharpness (FSR)", 0.0, 1.0, 0.05)
 	var note := Style.label("Settings are saved automatically.", 18, Style.TEXT_FAINT)
 	v.add_child(note)
 	return sc
@@ -274,7 +278,33 @@ func _slider(parent: Control, key: String, text: String, lo: float, hi: float, s
 	return s
 
 
+## A row of exclusive buttons for an integer setting (index into `options`).
+func _choice(parent: Control, key: String, text: String, options: Array) -> void:
+	var row := Style.hbox(8)
+	var l := Style.label(text, 22, Style.TEXT_DIM)
+	l.custom_minimum_size = Vector2(250, 0)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(l)
+	var g := ButtonGroup.new()
+	var buttons: Array[Button] = []
+	for i in options.size():
+		var b := Style.button(String(options[i]), func() -> void: Settings.set_value(key, i), 0, 44)
+		b.toggle_mode = true
+		b.button_group = g
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.set_pressed_no_signal(i == int(Settings.get_value(key, 0)))
+		buttons.append(b)
+		row.add_child(b)
+	parent.add_child(row)
+	_choice_buttons[key] = buttons
+
+
 func _sync_settings() -> void:
+	for k: String in _choice_buttons:
+		var ci := int(Settings.get_value(k, 0))
+		var bs: Array[Button] = _choice_buttons[k]
+		for i in bs.size():
+			bs[i].set_pressed_no_signal(i == ci)
 	for k: String in _setting_widgets:
 		var w: Control = _setting_widgets[k]
 		if w is CheckButton:

@@ -1,5 +1,5 @@
 extends Node3D
-## Festival Flags: 20 hidden collectibles (spinning waving flag + glow + light beam). An Area3D pickup on the
+## Festival Flags: hidden collectibles (20 in the country, 13 in Velmora) (spinning waving flag + glow + light beam). An Area3D pickup on the
 ## trigger layer sees only the player car. Collected ids persist in Game.discovered["festival_flags"].
 
 const ActivityData := preload("res://scripts/activities/activity_data.gd")

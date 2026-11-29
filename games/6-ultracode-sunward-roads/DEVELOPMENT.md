@@ -285,6 +285,13 @@ QA autopilot over 28.3 km (1.4 Sunward Ring laps, 26 min): 139 FPS average, 5 s 
 nodes, up to ~5,900 draw calls. Cold start to a streamed spawn area ~12.4 s. Log: `qa_output/final_perf_lap.log`
 (qa_output is not committed).
 
+After the graphics pass (task 4; "high", 1920x1080 windowed, vsync off, default traffic, ring autopilot at
+110 km/h): 3.2-minute runs 121.8-127.4 FPS avg, p5 88.7-99.2 (before: 103.5-109.0 / 79.4); a 15-minute lap
+(16 km) 124.7 FPS avg, p5 81.7, 1 frame over 33 ms (50 ms shader specialisation at the start, present before),
+up to ~5,300 draw calls, 450-490 MB. Presets low / medium / high / ultra: 225 / 150 / 122-127 / 97 FPS. Details,
+per-segment numbers and the run-to-run spread: `docs/GRAPHICS_REPORT.md`. Every drive now logs each frame over
+33 ms with its pipeline compilations and GPU / CPU time (`[qa] hitch ...`).
+
 ## Known limitations (living list)
 - Sea level water is a flat plane (no shoreline wave geometry).
 - Race rivals are good but not flawless: in rare runs a rival still touches the player once (1 contact in 1 of 3
@@ -308,8 +315,58 @@ nodes, up to ~5,900 draw calls. Cold start to a streamed spawn area ~12.4 s. Log
   Road meshes carry vertex colour r = edge strength (0 near junctions), g = bridge-deck end fade, b = dead-end apron.
 
 
+## Graphics (task 4)
+
+Report: `docs/GRAPHICS_REPORT.md` (what changed, costs, checks, open points); baseline and plan:
+`docs/GRAPHICS_AUDIT.md`; before/after pairs: `docs/screenshots/graphics_after/`.
+
+- Textures: `python tools/make_pbr_library.py [set ...]` regenerates the procedural PBR library
+  (`assets/textures/pbr/`, docs/ASSET_CONVENTIONS.md), then `--headless --import`.
+- Tree LODs: `python tools/gfx/bl.py tools/blender/props/nature_lod.py "'STEP': 'all'"` (runs inside the open
+  Blender master file through the MCP client), then `--import` and `res://tools/bake_props.tscn`.
+- Settings: `aa_mode`, `upscaler`, `sharpness` next to `quality` / `render_scale` (pause menu, F2, N panel, console
+  `gfx`). Expensive features per preset live in `scripts/env/graphics_quality.gd`.
+- QA (all after `--`, add `--set=quality=N --set=fullscreen=false --set=vsync=false --set=render_scale=1.0` and
+  `--resolution 1920x1080` before `--` for comparable runs; `--set=` overrides are never saved):
+
+| Mode | Purpose |
+|---|---|
+| `--qa=matrix [--locs=vale,mesa] [--combos=13:clear,19:clear] [--mviews=chase,side,wide,hood,cockpit,bumper] --shot-dir=res://...` | fixed screenshot matrix, `<loc>_<view>_t<hh>_<weather>.png` |
+| `--qa=gpuprof [--locs=] [--frames=] [--cases=]` | GPU time of the 3D viewport with one feature changed at a time (incl. AA / FSR cases) |
+| `--qa=drive --road=ring --speed=110 --minutes=3.2 --report=res://....json` | benchmark lap: avg / median / p5 / p1 FPS, frames > 33 ms, GPU / CPU render time, memory |
+| `--qa=gfxmenus --shot-dir=` | screenshots of the graphics rows in the pause menu, F2 menu and N panel |
+| `--qa=garage --time=13 --weather=clear` | every car, exterior + cockpit |
+
+- `tools/gfx/gd.py <timeout s> <log> <godot args>` runs Godot with a timeout and `--audio-driver Dummy`;
+  `tools/gfx/sheet.py sheet|pair|crop` builds comparison sheets; `tools/gfx/regress.py [names]` runs the regression
+  set used for this task (check_scripts, env_regression, final_validation, roadcheck, teleports, fix2_world_verify,
+  fix4_settlements_verify, dressing_*, traffic lodswap / lights, pedestrians).
+
 ### Pedestrians (task 3)
 
 `Godot_console.exe --path . --audio-driver Dummy res://tools/tests/pedestrians_verify.tscn -- --part=all` drives the car at 30/80/160/350 km/h at a
 walker, jogger, seated person and cyclist (plus a control run without a person, because forced 350 km/h produces background
 impact signals) and spawns the car on a person; prints `[ped] PASS|FAIL` and `failures: N`. Console command: `pedestrians <0..1|on|off>`.
+
+## Velmora city (task 5)
+
+Design contract: `docs/CITY_DESIGN.md`; result, numbers and known issues: `docs/CITY_REPORT.md`.
+
+- Code: `scripts/city/` (`city.gd` = `Game.city`, `city_layout.gd` districts / nodes / teleports, `city_plan.gd` and
+  `city_gen.gd` the street plan in world generation, `city_road_builder.gd` node surfaces, kerbs and markings,
+  `city_signals.gd` signal plans, `node_control.gd` stop-line decisions for traffic, `city_transit.gd` bus line,
+  `city_buildings.gd` + `city_mesher.gd` + `city_items.gd` runtime buildings, furniture, lenses and beacons).
+  Pedestrian city paths: `scripts/pedestrians/city_walks.gd`.
+- Data: `data/city/city.json` (baked blocks, items, lenses), merged chunks `assets/imported/city/merged/`, kit
+  `assets/imported/props/city_kit.glb`. `export_presets.cfg` includes `data/city/*.json`.
+- Re-bake: `tools/bake_world.gd` (roads, terrain with the city pedestal), then `tools/bake_city.gd` (blocks and
+  chunks). Blender sources: `tools/blender/city/*.py` and `tools/blender/traffic/{taxi_city,bus_city,garbage_truck}.py`.
+- Tests (all with `--audio-driver Dummy`, wrapped in a timeout):
+  - `res://tools/tests/city_verify.tscn -- --part=world|zones|signals|colliders|all`;
+  - `res://tools/tests/traffic_test.tscn -- --scenario=city_lights|city_gridlock|city_roundabout|city_bus|city_parked|city_soak [--minutes=20]`;
+  - `res://tools/tests/pedestrians_verify.tscn -- --part=crossing|crowd|plaza|signals|all`;
+  - city benchmark: `-- --qa=drive --road=rt_night_run --speed=60 --minutes=3` (any road or route id works).
+- QA views: `-- --qa=cam --cams="name@x,z,h>tx,tz,th;..." --time=22.5` (height relative to the ground).
+- Numbers (1600x900, q2): city route 80.4 FPS avg / p5 60.5, ring q2 116.6 / 85.0 (before 118.4 / 83.4).
+- Known limitations: see `docs/CITY_REPORT.md` (city average at the budget edge, weather matrix not shot,
+  bright glass towers at night).

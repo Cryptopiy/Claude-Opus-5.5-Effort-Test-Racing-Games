@@ -1,0 +1,30 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/traffic/traffic_vehicle_data.gd" id="1_58rlk"]
+
+[resource]
+script = ExtResource("1_58rlk")
+id = "bus_city"
+display_name = "Velmora City Bus"
+model_path = "res://assets/imported/traffic/bus_city.glb"
+mass = 12500.0
+length = 11.52
+width = 2.51
+height = 3.3
+wheelbase = 6.2
+wheel_radius = 0.5
+com_height = 1.25
+front_drive = false
+max_speed_kmh = 80.0
+accel = 0.9
+decel = 2.2
+power_kw = 220.0
+corner_g = 0.16
+time_gap = 2.2
+limit_factor = 0.85
+allowed_classes = PackedInt32Array(7, 8, 9)
+allowed_regions = PackedInt32Array()
+spawn_weight = 0.0
+paints = PackedStringArray("red")
+finishes = PackedInt32Array(0)
+horn_hz = 300.0

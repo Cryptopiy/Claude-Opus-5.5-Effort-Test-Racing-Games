@@ -308,7 +308,7 @@ from mathutils.kdtree import KDTree
 try:
     _HERE = os.path.dirname(os.path.abspath(__file__))
 except NameError:  # executed via exec() without __file__
-    _HERE = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort\tools\blender"
+    _HERE = r"<project-dir>\tools\blender"
 PROJECT_DIR = os.path.dirname(os.path.dirname(_HERE))
 
 BODY_MATS = ['Paint', 'Trim', 'Chrome', 'Grille', 'Carbon', 'Underbody']

@@ -81,11 +81,16 @@ void fragment() {
 	rough = mix(rough, 0.9, dirt);
 	metal = mix(metal, 0.0, dirt);
 
-	// Metallic flakes perturb the normal for sparkle.
+	// Metallic flakes perturb the base-layer normal for sparkle, but only while a flake covers more than about
+	// a pixel: smaller ones would alias into crawling noise, so they fade out and their average effect (a wider
+	// highlight) moves into the roughness. The clear coat above stays mirror-smooth.
 	if (flake_amount > 0.001) {
 		vec3 fp = obj_pos * flake_scale;
+		float px = length(fwidth(fp));
+		float resolve = 1.0 - smoothstep(0.35, 0.9, px);
 		vec3 fn = vec3(hash3(floor(fp)), hash3(floor(fp) + 17.3), hash3(floor(fp) + 41.7)) * 2.0 - 1.0;
-		NORMAL = normalize(NORMAL + fn * 0.09 * flake_amount * (1.0 - dirt));
+		NORMAL = normalize(NORMAL + fn * 0.06 * flake_amount * (1.0 - dirt) * resolve);
+		rough = mix(rough, min(rough + 0.12, 0.6), flake_amount * metal * (1.0 - resolve));
 	}
 	// Wet paint: darker, glossier.
 	col *= mix(1.0, 0.85, wetness * (1.0 - dirt));

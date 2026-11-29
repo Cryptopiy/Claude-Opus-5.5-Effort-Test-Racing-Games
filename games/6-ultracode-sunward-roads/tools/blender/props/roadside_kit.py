@@ -42,7 +42,7 @@ import struct
 from mathutils import Vector, Matrix, noise
 from mathutils.bvhtree import BVHTree
 
-EXPECTED_BLEND = (r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort"
+EXPECTED_BLEND = (r"<local-path>"
                   r"\6.-opus-5.5-forza-ultracode-effort\Opus55ForzaUltracodeEffort.blend")
 PROJECT = os.path.dirname(EXPECTED_BLEND)
 GLB_PATH = os.path.join(PROJECT, 'assets', 'imported', 'props', 'roadside_kit.glb')

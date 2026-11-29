@@ -12,6 +12,7 @@ const MB := preload("res://scripts/world/dressing_mesh_builder.gd")
 const Nature := preload("res://scripts/world/dressing_nature_meshes.gd")
 const Built := preload("res://scripts/world/dressing_built_meshes.gd")
 const Mats := preload("res://scripts/world/dressing_materials.gd")
+const PbrLibrary := preload("res://scripts/world/pbr_library.gd")
 
 const KIT_DIR := "res://assets/imported/props/"
 ## Pre-merged kit props written by tools/bake_props.gd (loaded instead of merging the kit scene at runtime).
@@ -28,7 +29,24 @@ const KITS := {
 		"Shed_Small", "House_Chalet", "House_Adobe", "Gas_Station", "Diner", "Church", "Harbour_Shed", "Boathouse",
 		"Pier_Section", "Boat_Fishing", "Lighthouse", "Castle_Ruin_Wall", "Castle_Ruin_Tower", "Wind_Turbine_Tower",
 		"Wind_Turbine_Rotor", "Water_Tower", "Festival_Stage", "Festival_Tent", "Viewpoint_Deck"],
+	## Velmora (tools/blender/city/city_kit.py): signals, lamps, street furniture, hero buildings.
+	"city_kit.glb": ["City_Signal_Pole", "City_Signal_Mast", "City_Signal_Head", "City_Signal_Arrow", "City_Signal_Ped",
+		"City_Signal_Lens", "City_Lamp_Double", "City_Lamp_Single", "City_Lamp_Park", "City_Lantern_Wall", "City_Bollard",
+		"City_Bench", "City_Bin", "City_Bus_Shelter", "City_Fountain", "City_Planter", "City_Kiosk", "City_Sign_Street",
+		"City_Sign_GiveWay", "City_Sign_Stop", "City_Sign_OneWay", "City_Sign_NoLeft", "City_Sign_Roundabout",
+		"City_Sign_Bus", "City_Roof_Unit_A", "City_Roof_Unit_B", "City_Roof_Tank", "City_Awning", "Hero_Crown_Tower",
+		"Hero_Town_Hall", "Hero_Cathedral", "Hero_Station", "Hero_Theatre", "Hero_Galleria", "Hero_Hospital", "Hero_Arena",
+		"Hero_Museum", "Hero_School", "Hero_Dealer", "Hero_Tower_Prism", "Hero_Tower_Twin", "Hero_Clock_Pavilion"],
 }
+## Detail levels of the nature kit (tools/blender/props/nature_lod.py, objects "<Prop>_Cards" and "<Prop>_Low"),
+## pre-merged by tools/bake_props.gd like the kit props. CARD_PROPS: prop -> leaf atlas of its cards.
+const LOD_KIT := "nature_lod.glb"
+const CARD_PROPS := {"Tree_Oak_A": "broad", "Tree_Oak_B": "broad", "Tree_Poplar": "broad", "Tree_Birch": "broad",
+	"Tree_Olive": "broad", "Tree_Pine_A": "needle", "Tree_Pine_B": "needle", "Bush_A": "broad", "Bush_B": "broad"}
+const LOW_PROPS := ["Tree_Oak_A", "Tree_Oak_B", "Tree_Poplar", "Tree_Birch", "Tree_Olive", "Tree_Pine_A", "Tree_Pine_B",
+	"Tree_Palm", "Tree_Dead"]
+## How far leaf-shell normals lean towards "away from the crown centre" (foliage.gdshader crown.w).
+const CROWN_PUFF := 0.72
 ## Kit materials whose name contains one of these are treated as foliage (wind + tint).
 const LEAF_WORDS := ["leaf", "leaves", "foliage", "needle", "frond", "canopy", "crown", "hedge", "bush", "grass", "reed", "flower", "petal"]
 
@@ -40,6 +58,7 @@ static var _leaf: Dictionary = {}
 static var _kit_scenes: Dictionary = {}
 static var _kit_meshes: Dictionary = {}
 static var _shapes: Dictionary = {}     # kit path -> {prop name: merged Mesh}
+static var _lod: Dictionary = {}
 static var _warned: Dictionary = {}
 
 
@@ -129,6 +148,70 @@ static func leaf_color(name: String) -> Color:
 	return _leaf[name]
 
 
+## Leaf cards drawn over a vegetation prop close to the camera (same origin as the prop); null when it has none.
+static func cards(name: String) -> Mesh:
+	if not CARD_PROPS.has(name):
+		return null
+	var key := name + "_Cards"
+	if not _lod.has(key):
+		var m := _lod_mesh(key)
+		if m != null and not is_placeholder(name):
+			var mat := Mats.cards(CARD_PROPS[name], leaf_color(name))
+			for i in m.get_surface_count():
+				m.surface_set_material(i, mat)
+		else:
+			m = null
+		_lod[key] = m
+	return _lod[key]
+
+
+## The prop reduced to a fraction of its triangles for the middle distance; null when it has none.
+static func low(name: String) -> Mesh:
+	if not (name in LOW_PROPS):
+		return null
+	var key := name + "_Low"
+	if not _lod.has(key):
+		var m := _lod_mesh(key)
+		if m != null and not is_placeholder(name):
+			_adapt_foliage(name, m)
+		else:
+			m = null
+		_lod[key] = m
+	return _lod[key]
+
+
+## Shadow caster of the near level of a tree: a copy of `<name>_Low` with its own materials, so it can carry the
+## near level's `lod_range` while the low level keeps its own. Null when the prop has no low level.
+static func shadow_proxy(name: String) -> Mesh:
+	var key := name + "_Shadow"
+	if not _lod.has(key):
+		var src := low(name) as ArrayMesh
+		var m: ArrayMesh = null
+		if src != null:
+			m = src.duplicate() as ArrayMesh
+			for i in m.get_surface_count():
+				var mat := m.surface_get_material(i) as ShaderMaterial
+				if mat != null:
+					m.surface_set_material(i, Mats.own_copy(mat))
+		_lod[key] = m
+	return _lod[key]
+
+
+## Object names of the detail-level kit.
+static func lod_names() -> PackedStringArray:
+	var out := PackedStringArray()
+	for n: String in CARD_PROPS:
+		out.append(n + "_Cards")
+	for n: String in LOW_PROPS:
+		out.append(n + "_Low")
+	return out
+
+
+static func _lod_mesh(key: String) -> Mesh:
+	var mp := MERGED_DIR + key + ".res"
+	return load(mp) as Mesh if ResourceLoader.exists(mp) else null
+
+
 static func names() -> PackedStringArray:
 	var out := PackedStringArray()
 	for k: String in KITS:
@@ -174,7 +257,34 @@ static func _from_kit(name: String) -> Mesh:
 	elif name == "Grass_Tuft":
 		for i in m.get_surface_count():
 			m.surface_set_material(i, Mats.grass())
+	_adapt_surfaces(m)
 	return m
+
+
+## Kit surfaces that get a shader material: stone (NK_Rock, NK_Sandstone_*: rock.gdshader), retroreflective
+## sign faces and reflectors (retro_sign.gdshader), building walls / roofs (building_facade.gdshader, see
+## dressing_materials.FACADE_SETS) and window glass (window_glass.gdshader). Names and anchors are unchanged.
+static func _adapt_surfaces(m: Mesh) -> void:
+	var am := m as ArrayMesh
+	if am == null:
+		return
+	for i in am.get_surface_count():
+		var src := am.surface_get_material(i)
+		var mn := src.resource_name if src != null else ""
+		if mn.begins_with("NK_Rock"):
+			am.surface_set_material(i, Mats.rock_from(src, "rock"))
+		elif mn.begins_with("NK_Sandstone"):
+			am.surface_set_material(i, Mats.rock_from(src, "sandstone"))
+		elif mn.begins_with("RK_Reflector"):
+			am.surface_set_material(i, Mats.retro_from(src, 3.0))
+		elif mn.begins_with("RK_Sign") and not mn.begins_with("RK_SignBack"):
+			am.surface_set_material(i, Mats.retro_from(src, 0.8))
+		elif mn == "Window" or mn.begins_with("Window."):
+			am.surface_set_material(i, Mats.glass_from(src))
+		elif mn.begins_with("BK_"):
+			var set_name := Mats.facade_set(mn)
+			if set_name != "":
+				am.surface_set_material(i, Mats.facade_from(src, set_name))
 
 
 ## Instantiates a kit once and merges every contract prop in it (instantiating a whole kit per prop made a
@@ -245,6 +355,14 @@ static func _collect(n: Node, xf: Transform3D, parts: Array[ImporterMesh], xform
 		_collect(c, xf * c3.transform if c3 != null else xf, parts, xforms)
 
 
+## Whether a kit material of a vegetation prop is foliage (wind flutter, tint, soft crown shading) or wood.
+static func is_leaf_material(name: String, mat_name: String) -> bool:
+	for w: String in LEAF_WORDS:
+		if mat_name.contains(w):
+			return true
+	return not name.begins_with("Tree_") and not mat_name.contains("bark") and not mat_name.contains("trunk") and not mat_name.contains("wood")
+
+
 static func _adapt_foliage(name: String, m: Mesh) -> void:
 	var am := m as ArrayMesh
 	if am == null:
@@ -253,14 +371,18 @@ static func _adapt_foliage(name: String, m: Mesh) -> void:
 	for i in am.get_surface_count():
 		var src := am.surface_get_material(i)
 		var mat_name := (src.resource_name if src != null else "").to_lower()
-		var leaf := false
-		for w: String in LEAF_WORDS:
-			if mat_name.contains(w):
-				leaf = true
-				break
-		if not name.begins_with("Tree_") and not mat_name.contains("bark") and not mat_name.contains("trunk") and not mat_name.contains("wood"):
-			leaf = true
-		am.surface_set_material(i, Mats.foliage_from(src, leaf))
+		var leaf := is_leaf_material(name, mat_name)
+		var fm := Mats.foliage_from(src, leaf)
+		am.surface_set_material(i, fm)
+		if leaf and am.has_meta(&"crown"):
+			fm.set_shader_parameter("crown", am.get_meta(&"crown"))
+			fm.set_shader_parameter("crown_ky", am.get_meta(&"crown_ky", 1.0))
+		elif not leaf and mat_name.contains("bark"):
+			var bark := "bark_birch" if mat_name.contains("birch") else ("bark_pine" if mat_name.contains("pine") or mat_name.contains("palm") else "bark_oak")
+			var mean := PbrLibrary.mean(bark)
+			fm.set_shader_parameter("detail_tex", PbrLibrary.albedo(bark))
+			# kit UVs are box-projected at 2 m per unit (tools/blender/props/nature_kit.py finish())
+			fm.set_shader_parameter("detail_set", Vector4(mean.x, mean.y, mean.z, 2.0 / PbrLibrary.tile_m(bark)))
 		var bm := src as BaseMaterial3D
 		if leaf and bm != null:
 			var c := bm.albedo_color.srgb_to_linear()

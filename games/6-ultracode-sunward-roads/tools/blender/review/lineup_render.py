@@ -13,7 +13,7 @@ STEP: 'arrange'  -> move roots to the row, create/aim QA_LineupCam, make it the 
 import bpy, json, os, math
 from mathutils import Vector, Matrix
 
-PROJ = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort"
+PROJ = r"<project-dir>"
 OUT = os.path.join(PROJ, 'docs', 'screenshots', 'blender_car_lineup.png')
 STATE = os.path.join(PROJ, 'tools', 'blender', 'review', '_lineup_state.json')
 IDS = ["kestrel_r4", "aurelia_sedan", "brute_68", "sora_s2", "castellan_gt", "vortex_x",

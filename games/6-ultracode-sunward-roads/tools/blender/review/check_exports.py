@@ -1,6 +1,6 @@
 import json, struct, os, sys, math
 
-D = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort\assets\imported\cars"
+D = r"<project-dir>\assets\imported\cars"
 IDS = ["kestrel_r4", "aurelia_sedan", "brute_68", "sora_s2", "castellan_gt", "vortex_x",
        "granite_rally", "ridgeback_sx", "hauler_2500", "lark_roadster"]
 REQ = ["Body", "Glass", "Interior", "SteeringWheel", "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR",

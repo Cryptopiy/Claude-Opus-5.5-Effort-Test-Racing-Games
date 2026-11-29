@@ -88,18 +88,14 @@ func _setup_mesh_materials(mi: MeshInstance3D) -> void:
 			(lens[key] as Array).append(lm)
 
 
-static var _glass_shared: StandardMaterial3D
+static var _glass_shared: ShaderMaterial
 
-static func _glass_material() -> StandardMaterial3D:
+## Shared window glass of every car (player and traffic): Fresnel-driven opacity, see car_glass.gdshader.
+static func _glass_material() -> ShaderMaterial:
 	if _glass_shared == null:
-		var g := StandardMaterial3D.new()
+		var g := ShaderMaterial.new()
 		g.resource_name = "GlassRuntime"
-		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		g.albedo_color = Color(0.06, 0.08, 0.09, 0.38)
-		g.metallic = 0.2
-		g.roughness = 0.03
-		g.metallic_specular = 0.9
-		g.cull_mode = BaseMaterial3D.CULL_DISABLED
+		g.shader = preload("res://assets/shaders/car_glass.gdshader")
 		_glass_shared = g
 	return _glass_shared
 
@@ -119,7 +115,8 @@ func add_headlights() -> void:
 			# Low beam: the projector shapes the beam (cut-off, hot spot, flood), so the cone itself stays level
 			# and wide and never shows its round edge.
 			l.transform = Transform3D(Basis.from_euler(Vector3(0.0, toe, 0.0)), t.origin)
-			l.spot_range = 85.0
+			l.spot_range = 115.0
+			l.spot_attenuation = 0.8   # reach: the projector already shapes the pool near the car
 			l.spot_angle = BEAM_ANGLE
 			l.spot_angle_attenuation = 2.0
 			l.light_projector = beam_texture()

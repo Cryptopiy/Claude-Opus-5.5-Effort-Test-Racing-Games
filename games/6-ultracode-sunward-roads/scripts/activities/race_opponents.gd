@@ -193,6 +193,16 @@ func _pick_cars(player_data: CarData, n: int) -> Array[CarData]:
 
 
 func _nearest_s(p: Vector3) -> float:
+	if road.idx < 0:
+		# A race route is not in the network hash: scan its samples.
+		var best := INF
+		var bi := 0
+		for i in road.pos.size():
+			var d := Vector2(road.pos[i].x - p.x, road.pos[i].z - p.z).length_squared()
+			if d < best:
+				best = d
+				bi = i
+		return bi * road.ds
 	var res := Game.world.data.network.nearest(p, 60.0, func(rr: RoadNetwork.Road) -> bool: return rr == road) as Dictionary
 	return float(res.get("s", 0.0))
 

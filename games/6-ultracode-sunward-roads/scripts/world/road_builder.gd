@@ -10,14 +10,19 @@ const PIECE := 40                 # samples per mesh/collider piece (~120 m)
 const BARRIER_LAYER := 32           # physics layer 6: rails, bridge parapets, tunnel tube
 const DETAIL_PIECE := 120         # samples per rail/post/sign mesh (~360 m) so visibility ranges apply locally
 const SURFACE_KIND := {&"asphalt": 0, &"dirt": 1, &"gravel": 2, &"sand": 3, &"concrete": 4}
+const PbrLibrary := preload("res://scripts/world/pbr_library.gd")
+const CityRoads := preload("res://scripts/city/city_road_builder.gd")
+const CityRules := preload("res://scripts/city/city_rules.gd")
+const Mats := preload("res://scripts/world/dressing_materials.gd")
 
 var data: WorldData
 var road_mat: ShaderMaterial
 var rail_mat: StandardMaterial3D
-var concrete_mat: StandardMaterial3D
+var concrete_mat: ShaderMaterial
 var tunnel_mat: ShaderMaterial
 var post_mat: StandardMaterial3D
 var sign_mat: StandardMaterial3D
+var city_mat: ShaderMaterial          # Velmora pavements, kerbs, medians, islands (city_paving.gdshader)
 var _results: Array = []
 var _mutex := Mutex.new()
 var _tasks: Array[int] = []
@@ -36,19 +41,22 @@ func setup(world_data: WorldData, noise_detail: Texture2D, noise_large: Texture2
 	road_mat.shader = load("res://assets/shaders/road.gdshader")
 	road_mat.set_shader_parameter("noise_detail", noise_detail)
 	road_mat.set_shader_parameter("noise_large", noise_large)
+	for set_name: String in ["asphalt", "concrete", "dirt", "gravel", "sand"]:
+		PbrLibrary.bind(road_mat, set_name, set_name)
+	road_mat.set_shader_parameter("road_detail", load(PbrLibrary.DIR + "road_detail_m.png"))
 	rail_mat = StandardMaterial3D.new()
 	rail_mat.albedo_color = Color(0.68, 0.7, 0.72)
 	rail_mat.metallic = 0.85
 	rail_mat.roughness = 0.38
 	rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	rail_mat.vertex_color_use_as_albedo = true
-	concrete_mat = StandardMaterial3D.new()
-	concrete_mat.albedo_color = Color(0.62, 0.6, 0.57)
-	concrete_mat.roughness = 0.9
-	concrete_mat.vertex_color_use_as_albedo = true
-	concrete_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	concrete_mat = ShaderMaterial.new()
+	concrete_mat.shader = load("res://assets/shaders/structure.gdshader")
+	concrete_mat.set_shader_parameter("base_color", Color(0.62, 0.6, 0.57))
+	PbrLibrary.bind(concrete_mat, "s", "concrete")
 	tunnel_mat = ShaderMaterial.new()
 	tunnel_mat.shader = load("res://assets/shaders/tunnel.gdshader")
+	PbrLibrary.bind(tunnel_mat, "s", "concrete")
 	post_mat = StandardMaterial3D.new()
 	post_mat.vertex_color_use_as_albedo = true
 	post_mat.roughness = 0.6
@@ -57,11 +65,18 @@ func setup(world_data: WorldData, noise_detail: Texture2D, noise_large: Texture2
 	sign_mat.roughness = 0.5
 	sign_mat.emission_enabled = true
 	sign_mat.emission = Color(0.05, 0.05, 0.03)
+	city_mat = ShaderMaterial.new()
+	city_mat.shader = load("res://assets/shaders/city_paving.gdshader")
+	PbrLibrary.bind(city_mat, "p", "pavement")
+	PbrLibrary.bind(city_mat, "g", "grass")
+	Mats._register(city_mat)   # weather wetness
 	for spot: Array in street_lamp_spots(data.network):
 		lamp_positions.append(spot[0])
 	for r in data.network.roads:
 		_tasks.append(WorkerThreadPool.add_task(_build_road.bind(r.idx), false, "road_build"))
 	_tasks.append(WorkerThreadPool.add_task(_build_junction_fillets, false, "road_fillets"))
+	if not data.network.nodes.is_empty():
+		_tasks.append(WorkerThreadPool.add_task(Callable(CityRoads, "build_nodes").bind(self, data.network), false, "city_nodes"))
 
 
 func _process(_delta: float) -> void:
@@ -109,6 +124,8 @@ func _commit(item: Dictionary) -> void:
 			mi.set_instance_shader_parameter("marking", item["marking"])
 			mi.set_instance_shader_parameter("surface_kind", item["surface_kind"])
 			mi.set_instance_shader_parameter("covered", 1.0 if item.get("covered", false) else 0.0)
+			if item.has("city_a"):
+				mi.set_instance_shader_parameter("city_a", item["city_a"])
 		"rail":
 			mi.material_override = rail_mat
 			mi.visibility_range_end = 700.0
@@ -128,6 +145,11 @@ func _commit(item: Dictionary) -> void:
 		"signs":
 			mi.material_override = sign_mat
 			mi.visibility_range_end = 600.0
+		"walk":
+			mi.material_override = city_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 900.0
+			mi.visibility_range_end_margin = 60.0
 	add_child(mi)
 	if item.has("faces"):
 		var body := StaticBody3D.new()
@@ -226,6 +248,9 @@ func _build_road(ri: int) -> void:
 	var hw := r.width * 0.5
 	var e := hw + r.shoulder
 	var cols := [[-(e + 1.1), -0.55], [-e, 0.0], [-hw, 0.0], [0.0, 0.0], [hw, 0.0], [e, 0.0], [e + 1.1, -0.55]]
+	if r.city:
+		# Kerbed street: the short skirt tucks under the kerb stones of the pavement.
+		cols = [[-(e + 0.3), -0.07], [-e, 0.0], [-hw, 0.0], [0.0, 0.0], [hw, 0.0], [e, 0.0], [e + 0.3, -0.07]]
 	# Junction trimming: child roads stop at the parent's edge.
 	var skip := PackedByteArray()
 	skip.resize(n)
@@ -234,6 +259,8 @@ func _build_road(ri: int) -> void:
 	for jd: Dictionary in [r.j_start, r.j_end]:
 		if jd.is_empty():
 			continue
+		if not jd.has("road"):
+			continue   # city node end: the road stops at the node edge, the node surface takes over
 		var parent := data.network.get_road(jd["road"])
 		if parent == null:
 			continue
@@ -249,6 +276,8 @@ func _build_road(ri: int) -> void:
 			if d < pe + 8.0 or (d < 160.0 and _dist_to_road(parent, int(jd["index"]), r.pos[i]) < pe + hw + 2.0):
 				lower[i] = 0.035
 	var gain := _verge_gain(r, n)
+	if r.city:
+		gain.fill(0.0)   # kerbs, no dusty verge
 	var segs := n if r.loop else n - 1
 	var paved := r.surface == &"asphalt"
 	var tube := WorldGen.tube_mask(r.flags)
@@ -269,6 +298,8 @@ func _build_road(ri: int) -> void:
 		_build_piece(r, start, s1, cols, skip, lower, deck, covered, gain)
 		start = end
 	_build_furniture(r)
+	if r.city:
+		CityRoads.build_road_extras(self, data.network, r)
 
 
 ## Per-sample strength (0..1) of the dirty road edge (road.gdshader, vertex colour r): fades to 0 around every junction
@@ -415,9 +446,12 @@ func _build_piece(r: RoadNetwork.Road, s0: int, s1: int, cols: Array, skip: Pack
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var surf: StringName = &"concrete" if deck else r.surface
-	_push({"kind": "road", "arrays": arrays, "origin": origin, "faces": faces, "surface": surf, "road_id": r.id,
+	var item := {"kind": "road", "arrays": arrays, "origin": origin, "faces": faces, "surface": surf, "road_id": r.id,
 		"width": r.width, "shoulder": r.shoulder, "lanes": r.lanes, "marking": r.marking,
-		"surface_kind": SURFACE_KIND.get(surf, 0), "covered": covered})
+		"surface_kind": SURFACE_KIND.get(surf, 0), "covered": covered}
+	if r.city:
+		item["city_a"] = Vector4(r.median, r.park, r.length, float(CityRules.end_flags(data.network.nodes, r.id, r.oneway, r.j_start, r.j_end)))
+	_push(item)
 
 
 ## Row of vertices 1.4 m beyond end sample i (`out` +1 past the last sample, -1 before the first), 0.6 m lower,
@@ -513,8 +547,8 @@ func _build_furniture(r: RoadNetwork.Road) -> void:
 	var origin := r.pos[0]
 	origin.y = 0.0
 	var keep := _junction_keepout(r)
-	# ---- guard rails (paved roads only) ----
-	if paved:
+	# ---- guard rails (paved roads only; city streets have kerbs) ----
+	if paved and not r.city:
 		for side: float in [-1.0, 1.0]:
 			var mask := PackedByteArray()
 			mask.resize(n)
@@ -552,10 +586,10 @@ func _build_furniture(r: RoadNetwork.Road) -> void:
 		else:
 			i0 += 1
 	# ---- delineator posts + chevrons ----
-	if paved and r.cls != WorldLayout.RoadClass.STREET:
+	if paved and r.cls != WorldLayout.RoadClass.STREET and not r.city:
 		_build_posts_and_signs(r, e)
 	# ---- drainage culverts through embankments ----
-	if r.cls != WorldLayout.RoadClass.STREET:
+	if r.cls != WorldLayout.RoadClass.STREET and not r.city:
 		_build_culverts(r, e, keep)
 
 
@@ -686,7 +720,7 @@ func _build_bridge(r: RoadNetwork.Road, a: int, b: int) -> void:
 		prev_base = base
 		# Piers every ~30 m (not at the very ends).
 		var s := i * r.ds
-		if s - last_pier > 30.0 and i > a + 3 and i < b - 3:
+		if s - last_pier > 30.0 and i > a + 3 and i < b - 3 and _pier_clear(r, p, rt, e):
 			last_pier = s
 			var ground := data.height_at(p.x, p.z)
 			var top := p.y - 1.5
@@ -703,6 +737,25 @@ func _build_bridge(r: RoadNetwork.Road, a: int, b: int) -> void:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = idx
 	_push({"kind": "concrete", "arrays": arrays, "origin": origin, "faces": faces, "surface": &"concrete", "backface": true, "barrier": true})
+
+
+## Bridge piers stay off every other road (incl. Velmora pavements) and off the city intersection nodes: the
+## viaduct over the city crosses streets, so a pier that would stand on one is pushed on to the next sample.
+func _pier_clear(r: RoadNetwork.Road, p: Vector3, rt: Vector3, e: float) -> bool:
+	var other := func(rr: RoadNetwork.Road) -> bool: return rr != r
+	for side: float in [-1.0, 1.0]:
+		var q := p + rt * (side * e * 0.45)
+		var hit := data.network.nearest(q, 40.0, other)
+		if not hit.is_empty():
+			var rr: RoadNetwork.Road = hit["road"]
+			if float(hit["distance"]) < rr.kerb_hw() + rr.walk + 1.6:
+				return false
+		for nd: Dictionary in data.network.nodes:
+			var c := Vector2(float(nd["pos"][0]), float(nd["pos"][2]))
+			var rad := float(nd.get("radius", nd.get("r", 0.0))) + 6.0
+			if c.distance_to(Vector2(q.x, q.z)) < rad:
+				return false
+	return true
 
 
 func _build_tunnel(r: RoadNetwork.Road, a: int, b: int) -> void:
@@ -1126,7 +1179,8 @@ func _build_junction_fillets() -> void:
 		var child := data.network.get_road(jd["child"])
 		if parent == null or child == null:
 			continue
-		_junction_signs(parent, child, jd)
+		if not child.city:
+			_junction_signs(parent, child, jd)   # Velmora gets its own street-name plates
 		var jc := junction_corners(parent, child, jd)
 		var p0: Vector3 = jc["p0"]
 		var s_par: float = jc["s_par"]

@@ -321,6 +321,7 @@ func _register_commands() -> void:
 		var on := not bool(Settings.get_value("show_fps", true))
 		Settings.set_value("show_fps", on)
 		_ok("FPS readout " + ("on" if on else "off")))
+	_cmd("gfx", "gfx [quality|aa|upscaler|scale|sharpness] [value]", "Show or change graphics: preset, anti-aliasing, upscaler, render scale, sharpness", _c_gfx, _gfx_args)
 	_cmd("assist", "assist <tcs|stm|abs|steering|auto|line> [on|off]", "Toggle driving assists", _c_assist, _assist_args)
 	_cmd("paint", "paint <colour|#hex> [gloss|matte|metallic]", "Repaint the current car", _c_paint, _paint_args)
 	_cmd("stripes", "stripes <0-5> [colour]", "Stripes: 0 none, 1 twin, 2 centre, 3 side, 4 rally, 5 two-tone", _c_stripes, _stripe_args)
@@ -549,6 +550,43 @@ func _c_traffic(a: PackedStringArray) -> void:
 		return
 	Game.set_traffic_density(v)
 	_ok("Traffic density %.2f%s" % [v, "" if Game.traffic else " (traffic system not loaded)"])
+
+
+const GFX_KEYS := {"quality": "quality", "aa": "aa_mode", "upscaler": "upscaler", "scale": "render_scale", "sharpness": "sharpness"}
+
+
+func _gfx_args(i: int) -> PackedStringArray:
+	if i == 0:
+		return PackedStringArray(GFX_KEYS.keys())
+	return PackedStringArray(["0", "1", "2", "3", "4", "0.5", "0.75", "1"])
+
+
+func _c_gfx(a: PackedStringArray) -> void:
+	if a.size() < 2:
+		_info("quality %d (%s) | aa %d (%s) | upscaler %d (%s) | scale %d%% | sharpness %.2f" % [
+			int(Settings.get_value("quality", 2)), ["low", "medium", "high", "ultra"][clampi(int(Settings.get_value("quality", 2)), 0, 3)],
+			int(Settings.get_value("aa_mode", 3)), Settings.AA_MODES[clampi(int(Settings.get_value("aa_mode", 3)), 0, Settings.AA_MODES.size() - 1)],
+			int(Settings.get_value("upscaler", 1)), Settings.UPSCALERS[clampi(int(Settings.get_value("upscaler", 1)), 0, Settings.UPSCALERS.size() - 1)],
+			roundi(float(Settings.get_value("render_scale", 1.0)) * 100.0), float(Settings.get_value("sharpness", 0.5))])
+		_info("Usage: gfx <quality 0-3|aa 0-4|upscaler 0-2|scale 0.5-1|sharpness 0-1> <value>")
+		return
+	var opt := a[0].to_lower()
+	if not GFX_KEYS.has(opt) or not a[1].is_valid_float():
+		_err("Usage: gfx <quality|aa|upscaler|scale|sharpness> <value>")
+		return
+	var key: String = GFX_KEYS[opt]
+	var hi: float = {"quality": 3.0, "aa_mode": float(Settings.AA_MODES.size() - 1), "upscaler": float(Settings.UPSCALERS.size() - 1),
+		"render_scale": 1.0, "sharpness": 1.0}[key]
+	var lo := 0.5 if key == "render_scale" else 0.0
+	var x := a[1].to_float()
+	if x < lo or x > hi:
+		_err("%s must be between %s and %s" % [opt, str(lo), str(hi)])
+		return
+	if typeof(Settings.values[key]) == TYPE_INT:
+		Settings.set_value(key, roundi(x))
+	else:
+		Settings.set_value(key, x)
+	_ok("%s set to %s" % [opt, str(Settings.get_value(key))])
 
 
 func _assist_args(i: int) -> PackedStringArray:

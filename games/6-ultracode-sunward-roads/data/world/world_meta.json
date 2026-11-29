@@ -1,5 +1,87 @@
 {
 	"cell": 2.0,
+	"city": {
+		"falloff": 120.0,
+		"ground": [
+			31.5,
+			0.004,
+			-0.011
+		],
+		"mask_rect": [
+			-728.0,
+			-553.0,
+			1256.0,
+			1092.0
+		],
+		"name": "Velmora",
+		"nodes": 70,
+		"outline": [
+			[
+				-560,
+				-395
+			],
+			[
+				-430,
+				-415
+			],
+			[
+				-150,
+				-425
+			],
+			[
+				130,
+				-420
+			],
+			[
+				250,
+				-400
+			],
+			[
+				395,
+				-320
+			],
+			[
+				400,
+				70
+			],
+			[
+				300,
+				160
+			],
+			[
+				260,
+				300
+			],
+			[
+				140,
+				405
+			],
+			[
+				-110,
+				410
+			],
+			[
+				-330,
+				360
+			],
+			[
+				-480,
+				320
+			],
+			[
+				-570,
+				220
+			],
+			[
+				-600,
+				40
+			],
+			[
+				-590,
+				-230
+			]
+		]
+	},
 	"half": 2048.0,
 	"holes": [
 		931058,
@@ -33,14 +115,14 @@
 		}
 	],
 	"log": [
-		"natural terrain 37068 ms",
+		"natural terrain 50066 ms",
 		"road ring            20256 m  bridges 12  tunnels 1",
-		"road expressway       3576 m  bridges 3  tunnels 0",
+		"road expressway       3576 m  bridges 4  tunnels 0",
 		"road vale_north        429 m  bridges 0  tunnels 0",
 		"road festival_coast    612 m  bridges 0  tunnels 0",
 		"road canyon_link      1761 m  bridges 2  tunnels 0",
-		"road lake_road        1293 m  bridges 1  tunnels 0",
-		"road backroad          522 m  bridges 0  tunnels 0",
+		"road lake_road        1290 m  bridges 1  tunnels 0",
+		"road backroad          384 m  bridges 0  tunnels 0",
 		"road millbrook_st      597 m  bridges 0  tunnels 0",
 		"road harbour_st        429 m  bridges 1  tunnels 0",
 		"road lighthouse        174 m  bridges 0  tunnels 0",
@@ -53,16 +135,17 @@
 		"road plateau_stage     855 m  bridges 2  tunnels 0",
 		"road orchard_track     858 m  bridges 0  tunnels 0",
 		"road rim_trail         507 m  bridges 0  tunnels 0",
-		"road lake_loop        1197 m  bridges 0  tunnels 0",
+		"road lake_loop        1188 m  bridges 0  tunnels 0",
 		"road farm_track        732 m  bridges 0  tunnels 0",
 		"road mesa_cut          768 m  bridges 2  tunnels 0",
 		"road canyon_floor     1071 m  bridges 1  tunnels 0",
 		"road forest_track     1065 m  bridges 0  tunnels 0",
 		"road dune_track        642 m  bridges 0  tunnels 0",
 		"road highmoor_track    447 m  bridges 0  tunnels 0",
-		"roads 726 ms",
-		"carve 11369 ms",
-		"maps 4305 ms"
+		"city Velmora: 134 streets, 8.82 km, 70 nodes",
+		"roads 1049 ms",
+		"carve 12342 ms",
+		"maps 4066 ms"
 	],
 	"n": 2049,
 	"pois": [
@@ -164,7 +247,7 @@
 				-420
 			],
 			"region": 2,
-			"y": 106.310478210449
+			"y": 105.457878112793
 		},
 		{
 			"kind": "hamlet",
@@ -592,7 +675,143 @@
 	"seed": 20261023,
 	"stats": {
 		"by_road": {
-			"backroad": 522.0,
+			"backroad": 384.0,
+			"c_abbey": 123.0,
+			"c_arena": 162.0,
+			"c_ash1": 42.0,
+			"c_ash2": 48.0,
+			"c_ave1": 36.0,
+			"c_ave2": 69.0,
+			"c_ave3": 87.0,
+			"c_ave4": 66.0,
+			"c_ave5": 66.0,
+			"c_ave6": 72.0,
+			"c_ave7": 72.0,
+			"c_ave8": 36.0,
+			"c_ave9": 51.0,
+			"c_bastion1": 42.0,
+			"c_bastion2": 48.0,
+			"c_bastion3": 72.0,
+			"c_bastion4": 27.0,
+			"c_bastion5": 24.0,
+			"c_bastion6": 30.0,
+			"c_bastion7": 36.0,
+			"c_bell": 66.0,
+			"c_cedar": 45.0,
+			"c_chapel1": 75.0,
+			"c_chapel2": 69.0,
+			"c_chapel3": 63.0,
+			"c_chapel4": 54.0,
+			"c_cooper1": 51.0,
+			"c_cooper2": 54.0,
+			"c_cutler": 84.0,
+			"c_depot": 48.0,
+			"c_elm1": 69.0,
+			"c_elm2": 69.0,
+			"c_elm3": 30.0,
+			"c_elm4": 30.0,
+			"c_fenwick": 66.0,
+			"c_foundry1": 33.0,
+			"c_foundry2": 18.0,
+			"c_foundry3": 36.0,
+			"c_foundry4": 96.0,
+			"c_friar": 102.0,
+			"c_galleria": 168.0,
+			"c_guild1": 66.0,
+			"c_guild2": 66.0,
+			"c_guild3": 63.0,
+			"c_guild4": 72.0,
+			"c_guild5": 36.0,
+			"c_guild6": 42.0,
+			"c_hale1": 108.0,
+			"c_hale2": 75.0,
+			"c_hale3": 78.0,
+			"c_hale4": 48.0,
+			"c_hollin1": 75.0,
+			"c_hollin2": 69.0,
+			"c_hop1": 51.0,
+			"c_hop2": 42.0,
+			"c_kiln": 87.0,
+			"c_lakeview": 42.0,
+			"c_lantern": 108.0,
+			"c_library1": 21.0,
+			"c_library2": 21.0,
+			"c_library3": 66.0,
+			"c_library4": 54.0,
+			"c_library5": 69.0,
+			"c_library6": 33.0,
+			"c_library7": 24.0,
+			"c_market1": 45.0,
+			"c_market2": 48.0,
+			"c_market3": 72.0,
+			"c_market4": 69.0,
+			"c_market5": 30.0,
+			"c_market6": 33.0,
+			"c_mirror1": 90.0,
+			"c_mirror2": 45.0,
+			"c_mirror3": 30.0,
+			"c_northgate": 42.0,
+			"c_orchard1": 159.0,
+			"c_orchard2": 42.0,
+			"c_plough": 48.0,
+			"c_quarry": 45.0,
+			"c_rb_s_rb": 150.0,
+			"c_rb_w_rb": 132.0,
+			"c_regent1": 45.0,
+			"c_regent2": 45.0,
+			"c_regent3": 60.0,
+			"c_regent4": 69.0,
+			"c_regent5": 30.0,
+			"c_regent6": 30.0,
+			"c_ring_e1": 81.0,
+			"c_ring_e2": 72.0,
+			"c_ring_e3": 69.0,
+			"c_ring_e4": 156.0,
+			"c_ring_n1": 81.0,
+			"c_ring_n2": 21.0,
+			"c_ring_n3": 21.0,
+			"c_ring_n4": 66.0,
+			"c_ring_n5": 21.0,
+			"c_ring_n6": 123.0,
+			"c_ring_s1": 72.0,
+			"c_ring_s2": 66.0,
+			"c_ring_s3": 66.0,
+			"c_ring_s4": 87.0,
+			"c_ring_s5": 87.0,
+			"c_ring_s6": 21.0,
+			"c_ring_s7": 24.0,
+			"c_ring_w1": 57.0,
+			"c_ring_w2": 66.0,
+			"c_ring_w3": 66.0,
+			"c_ring_w4": 174.0,
+			"c_rook": 54.0,
+			"c_saddler": 57.0,
+			"c_south1": 135.0,
+			"c_south2": 99.0,
+			"c_south3": 84.0,
+			"c_south4": 81.0,
+			"c_southgate0": 63.0,
+			"c_southgate1": 99.0,
+			"c_southgate2": 63.0,
+			"c_southgate3": 120.0,
+			"c_stadium": 111.0,
+			"c_station": 42.0,
+			"c_tallow": 117.0,
+			"c_tanner1": 63.0,
+			"c_tanner2": 63.0,
+			"c_tannery1": 66.0,
+			"c_tannery2": 66.0,
+			"c_tannery3": 72.0,
+			"c_weaver": 123.0,
+			"c_wend1": 120.0,
+			"c_wend2": 54.0,
+			"c_willow1": 21.0,
+			"c_willow2": 21.0,
+			"c_willow3": 66.0,
+			"c_willow4": 21.0,
+			"c_willow5": 69.0,
+			"c_yard": 51.0,
+			"c_yard2": 15.0,
 			"canyon_floor": 1071.0,
 			"canyon_link": 1761.0,
 			"coast_hills": 537.0,
@@ -605,8 +824,8 @@
 			"harbour_st": 429.0,
 			"highmoor_track": 447.0,
 			"keep_road": 336.0,
-			"lake_loop": 1197.0,
-			"lake_road": 1293.0,
+			"lake_loop": 1188.0,
+			"lake_road": 1290.0,
 			"lighthouse": 174.0,
 			"mesa_cut": 768.0,
 			"millbrook_st": 597.0,
@@ -619,7 +838,7 @@
 			"vale_loop": 867.0,
 			"vale_north": 429.0
 		},
-		"road_km": 41.75
+		"road_km": 50.43
 	},
 	"version": 1
 }

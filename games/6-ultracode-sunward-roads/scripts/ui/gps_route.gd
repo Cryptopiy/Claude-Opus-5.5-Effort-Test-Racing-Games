@@ -8,6 +8,7 @@ extends Node
 signal route_changed()
 
 const MapData := preload("res://scripts/ui/hud_map_data.gd")
+const CityRules := preload("res://scripts/city/city_rules.gd")
 
 const OFF_ROUTE_M := 40.0
 const UNPAVED_WEIGHT := 1.35
@@ -34,6 +35,9 @@ var _node_idx := PackedInt32Array()
 var _adj: Array = []
 var _road_keys: Array = []
 var _road_key_nodes: Array = []
+## City node ends are split in two graph nodes: arriving (in _road_key_nodes) and leaving (this map: in -> out),
+## joined only by the node's allowed movements (no U-turns, no banned turns).
+var _out_of: Dictionary = {}
 var _timer: float = 0.0
 var _cooldown: float = 0.0
 var _pending: bool = false
@@ -56,6 +60,7 @@ func _build_graph() -> void:
 	_adj.clear()
 	_road_keys.clear()
 	_road_key_nodes.clear()
+	_out_of.clear()
 	if _net == null:
 		return
 	var keys: Array = []
@@ -94,16 +99,67 @@ func _build_graph() -> void:
 			pn.append(id)
 		_road_keys.append(pk)
 		_road_key_nodes.append(pn)
+		for e in 2:
+			var je: Dictionary = r.j_start if e == 0 else r.j_end
+			if je.has("node") and not r.loop:
+				var ki := 0 if e == 0 else pk.size() - 1
+				_out_of[pn[ki]] = _add_node(r.idx, pk[ki], r.pos[pk[ki]])
 		var w := _weight(r)
 		for a in range(pk.size() - 1):
-			_link(pn[a], pn[a + 1], (pk[a + 1] - pk[a]) * r.ds * w, 1)
+			var c := (pk[a + 1] - pk[a]) * r.ds * w
+			_arc(_out_of.get(pn[a], pn[a]), pn[a + 1], c, 1)
+			if not r.oneway:
+				_arc(_out_of.get(pn[a + 1], pn[a + 1]), pn[a], c, -1)
 		if r.loop and pk.size() >= 2:
 			var last := pk.size() - 1
-			_link(pn[last], pn[0], (r.pos.size() - pk[last] + pk[0]) * r.ds * w, 1)
+			var c2 := (r.pos.size() - pk[last] + pk[0]) * r.ds * w
+			_arc(pn[last], pn[0], c2, 1)
+			if not r.oneway:
+				_arc(pn[0], pn[last], c2, -1)
 	for l: Array in links:
 		var a2: int = node_of[Vector2i(l[0], l[1])]
 		var b2: int = node_of[Vector2i(l[2], l[3])]
 		_link(a2, b2, _node_pos[a2].distance_to(_node_pos[b2]), 0)
+	_node_links(by_id, node_of)
+
+
+## Node movements: arriving end of arm i -> leaving end of arm j, for every movement the traffic may make.
+func _node_links(by_id: Dictionary, node_of: Dictionary) -> void:
+	for nd: Dictionary in _net.nodes:
+		var arms: Array = nd["arms"]
+		var ends: Array = []
+		var med: Array = []
+		for arm: Dictionary in arms:
+			var ri: int = by_id.get(String(arm["road"]), -1)
+			if ri < 0:
+				ends.append(-1)
+				med.append(false)
+				continue
+			var r: RoadNetwork.Road = _net.roads[ri]
+			var idx := 0 if int(arm["end"]) == 0 else r.pos.size() - 1
+			ends.append(node_of.get(Vector2i(ri, idx), -1))
+			med.append(r.median > 0.0)
+		for ai in arms.size():
+			var ri2: int = by_id.get(String(arms[ai]["road"]), -1)
+			if ends[ai] < 0 or (_net.roads[ri2].oneway and int(arms[ai]["end"]) == 0):
+				continue   # nobody arrives on a one-way street leaving the node
+			for aj in arms.size():
+				if aj == ai or ends[aj] < 0 or not _out_of.has(ends[aj]):
+					continue
+				var rj: int = by_id.get(String(arms[aj]["road"]), -1)
+				if _net.roads[rj].oneway and int(arms[aj]["end"]) == 1:
+					continue   # one-way street arriving: cannot leave the node on it
+				var mv := CityRules.move(nd, ai, aj)
+				if mv < 0 or CityRules.banned(nd, ai, aj, mv, med[ai], med[aj]):
+					continue
+				var a: int = ends[ai]
+				var b: int = _out_of[ends[aj]]
+				_arc(a, b, _node_pos[a].distance_to(_node_pos[b]) * 1.15 + (6.0 if mv == 2 else 2.0), 0)
+
+
+## One-way edge (step as in _link).
+func _arc(a: int, b: int, cost: float, step: int) -> void:
+	_adj[a].append([b, cost, step])
 
 
 func _add_node(road: int, idx: int, pos: Vector3) -> int:
@@ -121,7 +177,7 @@ func _link(a: int, b: int, cost: float, step: int) -> void:
 
 
 func _weight(r: RoadNetwork.Road) -> float:
-	return 1.0 if r.cls <= WorldLayout.RoadClass.STREET else UNPAVED_WEIGHT
+	return 1.0 if WorldLayout.is_paved(r.cls) else UNPAVED_WEIGHT
 
 
 ## Nearest road sample to a world position: {road, index} or {}.
@@ -217,20 +273,27 @@ func _route(from: Vector3, to: Vector3) -> bool:
 	var g_i: int = ga["index"]
 	var s_id := _add_node(s_road, s_i, _net.roads[s_road].pos[s_i])
 	var g_id := _add_node(g_road, g_i, _net.roads[g_road].pos[g_i])
+	var s_one := _net.roads[s_road].oneway
+	var g_one := _net.roads[g_road].oneway
 	for e: Array in _segment_edges(s_road, s_i):
-		_adj[s_id].append(e)
+		if not (s_one and int(e[2]) < 0):
+			_adj[s_id].append(e)
 	var touched: Array[int] = []
 	for e: Array in _segment_edges(g_road, g_i):
-		_adj[int(e[0])].append([g_id, e[1], -int(e[2])])
-		touched.append(int(e[0]))
+		if g_one and int(e[2]) > 0:
+			continue
+		var src: int = _out_of.get(int(e[0]), int(e[0]))
+		_adj[src].append([g_id, e[1], -int(e[2])])
+		touched.append(src)
 	if s_road == g_road:
 		var r: RoadNetwork.Road = _net.roads[s_road]
 		var w := _weight(r)
 		if r.loop:
 			var n := r.pos.size()
 			_adj[s_id].append([g_id, posmod(g_i - s_i, n) * r.ds * w, 1])
-			_adj[s_id].append([g_id, posmod(s_i - g_i, n) * r.ds * w, -1])
-		elif g_i != s_i:
+			if not r.oneway:
+				_adj[s_id].append([g_id, posmod(s_i - g_i, n) * r.ds * w, -1])
+		elif g_i != s_i and not (r.oneway and g_i < s_i):
 			_adj[s_id].append([g_id, absi(g_i - s_i) * r.ds * w, 1 if g_i > s_i else -1])
 		else:
 			_adj[s_id].append([g_id, 0.0, 0])

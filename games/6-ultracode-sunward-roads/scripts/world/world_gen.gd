@@ -8,6 +8,8 @@ extends RefCounted
 ## Run offline by tools/bake_world.gd; the runtime loads the baked files (WorldData).
 
 const L := preload("res://scripts/world/world_layout.gd")
+const CityGen := preload("res://scripts/city/city_gen.gd")
+const CityLayout := preload("res://scripts/city/city_layout.gd")
 
 const CELL := 2.0
 const N := 2049                      # heightmap samples per side (covers [-2048, 2048])
@@ -44,6 +46,10 @@ var _river_y := PackedFloat32Array()
 var _river_box := Rect2()
 var _skip_lakes := false
 var log_lines: PackedStringArray = []
+## City of Velmora: pedestal blend, street definitions, node arms (null only while the features are set up).
+var city: CityGen
+## Intersection nodes of the city (roads.json "nodes").
+var nodes: Array = []
 
 
 func _init() -> void:
@@ -91,6 +97,7 @@ func _setup_features() -> void:
 	_canyons.append({"pts": PackedVector2Array([Vector2(960, -380), Vector2(900, -230), Vector2(760, -20), Vector2(700, 260), Vector2(820, 520), Vector2(940, 720), Vector2(980, 860)]),
 		"floor": PackedFloat32Array([92.0, 84.0, 66.0, 58.0, 54.0, 48.0, 44.0]), "half_floor": 20.0, "half_top": 75.0})
 	_canyons[1]["box"] = _poly_box(_canyons[1]["pts"], 80.0)
+	city = CityGen.new()
 	_setup_river()
 
 
@@ -229,6 +236,9 @@ func natural_height(x: float, z: float, spur := true) -> float:
 			h = lerpf(bank, h, smooth(RIVER_BANK, 48.0, rq.x))
 		if rq.x < RIVER_BANK:
 			h = river_channel(rq.x, rq.y)
+	# Velmora: the natural ground blends onto the levelled city pedestal (before the lake basin, so the shore stays).
+	if city != null:
+		h = city.apply(x, z, h)
 	# Mirror Lake basin.
 	for lk: Dictionary in L.LAKES:
 		if _skip_lakes:
@@ -297,9 +307,13 @@ func lake_level(i: int) -> float:
 
 
 func _height_no_lake(x: float, z: float) -> float:
+	# The lake level comes from the pre-city rim (the pedestal must not change the level of Mirror Lake).
+	var c := city
+	city = null
 	_skip_lakes = true
 	var h := natural_height(x, z)
 	_skip_lakes = false
+	city = c
 	return h
 
 
@@ -382,10 +396,23 @@ func _road_def(id: String) -> Dictionary:
 func _build_roads() -> void:
 	roads.clear()
 	junctions.clear()
+	city.compute_arms(L.ROADS)
 	for def: Dictionary in L.ROADS:
 		var r := _process_road(def)
 		roads.append(r)
 		_log("road %-14s %6.0f m  bridges %d  tunnels %d" % [r["id"], r["length"], r["n_bridges"], r["n_tunnels"]])
+	# Velmora: roundabout loops first (their arms join them as T junctions), then the streets.
+	var city_m := 0.0
+	for def2: Dictionary in CityGen.roundabout_defs():
+		var r2 := _process_road(def2)
+		roads.append(r2)
+		city_m += float(r2["length"])
+	for st: Dictionary in CityLayout.STREETS:
+		var r3 := _process_road(city.street_def(self, st))
+		roads.append(r3)
+		city_m += float(r3["length"])
+	nodes = city.node_records(self)
+	_log("city %s: %d streets, %.2f km, %d nodes" % [CityLayout.NAME, CityLayout.STREETS.size(), city_m / 1000.0, nodes.size()])
 	# Parents carry no banking across a junction mouth (the child road meets a flat cross-section).
 	for j: Dictionary in junctions:
 		var parent := _road_def(j["parent"])
@@ -402,9 +429,9 @@ func _build_roads() -> void:
 			bank[idx] *= smooth(0.45, 1.0, absf(float(o)) / span)
 		parent["bank"] = bank
 	for r: Dictionary in roads:
-		if not (r["j_start"] as Dictionary).is_empty():
+		if (r["j_start"] as Dictionary).has("road"):
 			_junction_tilt(r, r["j_start"], 0)
-		if not (r["j_end"] as Dictionary).is_empty():
+		if (r["j_end"] as Dictionary).has("road"):
 			_junction_tilt(r, r["j_end"], 1)
 
 
@@ -430,14 +457,28 @@ func _process_road(def: Dictionary) -> Dictionary:
 	# Snap junction endpoints onto parent roads.
 	var j_start := {}
 	var j_end := {}
-	if def.has("from"):
+	var is_city: bool = def.get("city", false)
+	# City intersection nodes: "#node" in WorldLayout.ROADS, a_node / b_node in city street definitions.
+	var a_node: String = def.get("a_node", "")
+	var b_node: String = def.get("b_node", "")
+	if String(def.get("from", "")).begins_with("#"):
+		a_node = String(def["from"]).substr(1)
+	if String(def.get("to", "")).begins_with("#"):
+		b_node = String(def["to"]).substr(1)
+	if a_node != "":
+		ctrl[0] = CityLayout.node_pos(a_node)
+		j_start = {"node": a_node}
+	if b_node != "":
+		ctrl[ctrl.size() - 1] = CityLayout.node_pos(b_node)
+		j_end = {"node": b_node}
+	if def.has("from") and a_node == "":
 		var parent := _road_def(def["from"])
 		if not parent.is_empty():
 			var idx := _nearest_sample(parent, ctrl[0])
 			var pp: Vector3 = parent["pos"][idx]
 			ctrl[0] = Vector2(pp.x, pp.z)
 			j_start = {"road": def["from"], "index": idx, "y": pp.y, "apron": float(parent["width"]) * 0.5 + float(parent["shoulder"]) + 6.0}
-	if def.has("to"):
+	if def.has("to") and b_node == "":
 		var parent2 := _road_def(def["to"])
 		if not parent2.is_empty():
 			var idx2 := _nearest_sample(parent2, ctrl[ctrl.size() - 1])
@@ -450,6 +491,11 @@ func _process_road(def: Dictionary) -> Dictionary:
 	var mea: Array = def.get("meander", [0.0, 0.0])
 	if float(mea[0]) > 0.0:
 		dense = _meander(dense, loop, float(mea[0]), float(mea[1]), def["id"].hash())
+	# Roads ending on a city node stop at the node's edge (the node surface covers the rest).
+	if a_node != "":
+		dense = CityGen.trim_polyline(dense, city.trim_of(a_node, def["id"], 0), 0)
+	if b_node != "":
+		dense = CityGen.trim_polyline(dense, city.trim_of(b_node, def["id"], 1), 1)
 	var pts2 := _resample(dense, loop, DS)
 	var n := pts2.size()
 	# Terrain profile (without the tunnel spur so the road stays low and tunnels through it).
@@ -500,10 +546,26 @@ func _process_road(def: Dictionary) -> Dictionary:
 	var fixed := {}
 	var anchors: Array = []
 	var child_hw := float(info["width"]) * 0.5
-	if not j_start.is_empty():
+	if j_start.has("road"):
 		anchors.append([_junction_apron(pts2, j_start, 1, fixed, child_hw), 1])
-	if not j_end.is_empty():
+	if j_end.has("road"):
 		anchors.append([_junction_apron(pts2, j_end, -1, fixed, child_hw), -1])
+	# A node end sits on the city ground (the node surface is level with it).
+	for ne: Array in [[a_node, 0, 1, j_start], [b_node, n - 1, -1, j_end]]:
+		if String(ne[0]) == "":
+			continue
+		var k0: int = ne[1]
+		var gy := CityLayout.ground_y(pts2[k0].x, pts2[k0].y)
+		fixed[k0] = gy
+		(ne[3] as Dictionary)["y"] = gy
+		anchors.append([k0, ne[2]])
+	# Inside the city every road lies exactly on the pedestal plane (smoothing would sag at road ends). Not the
+	# expressway: it crosses the city on the viaduct (raised below), and a pedestal anchor on it would let the grade
+	# limit drag its profile (and the terrain cut along it) down for kilometres east of the city.
+	var on_pedestal: bool = def["id"] != CityLayout.VIADUCT["road"]
+	for i in n:
+		if on_pedestal and city.blend(pts2[i].x, pts2[i].y) < 0.001 and minh[i] == -INF:
+			prof[i] = terr[i]
 	for an: Array in anchors:
 		var k: int = an[0]
 		var dirn: int = an[1]
@@ -540,6 +602,28 @@ func _process_road(def: Dictionary) -> Dictionary:
 				var idx2 := k + o * dirn2
 				var t := float(o) / span
 				prof[idx2] = lerpf(lerpf(y0, y1, t), prof[idx2], smooth(0.0, 1.0, t))
+	# Velmora viaduct: the deck stays CLEAR above the city ground across [x0, x1], ramps at the class grade.
+	var via_zone := PackedByteArray()
+	via_zone.resize(n)
+	if def["id"] == CityLayout.VIADUCT["road"]:
+		var x0: float = CityLayout.VIADUCT["x0"]
+		var x1: float = CityLayout.VIADUCT["x1"]
+		var req := PackedFloat32Array()
+		req.resize(n)
+		for i in n:
+			req[i] = -INF
+			var x := pts2[i].x
+			if x >= x0 and x <= x1:
+				req[i] = CityLayout.ground_y(x, pts2[i].y) + float(CityLayout.VIADUCT["clear"])
+			if x >= x0 - 200.0 and x <= x1 + 200.0:
+				via_zone[i] = 1
+		req = _raise_grade(req, float(info["grade"]) * DS * 0.95, loop)
+		var up := prof.duplicate()
+		for i in n:
+			up[i] = maxf(up[i], req[i])
+		up = _smooth_profile(up, 10, loop)
+		for i in n:
+			prof[i] = maxf(prof[i], maxf(up[i], req[i] - 0.25))
 	# Final positions + flags.
 	var pos := PackedVector3Array()
 	pos.resize(n)
@@ -565,8 +649,10 @@ func _process_road(def: Dictionary) -> Dictionary:
 	for i in n:
 		var real_terr := natural_height(pts2[i].x, pts2[i].y, true)
 		var f := 0
-		if prof[i] - terr[i] > 12.0 or (minh[i] > -INF and terr[i] < prof[i] - 4.0) or (near_cross[i] == 1 and prof[i] - terr[i] > 3.5):
+		if prof[i] - terr[i] > 12.0 or (minh[i] > -INF and terr[i] < prof[i] - 4.0) or ((near_cross[i] == 1 or via_zone[i] == 1) and prof[i] - terr[i] > 3.5):
 			f |= 1  # bridge
+		if is_city:
+			f = 0
 		if zone[i] == 1 and real_terr - prof[i] > 16.0:
 			f |= 2  # tunnel
 		flags[i] = f
@@ -585,7 +671,7 @@ func _process_road(def: Dictionary) -> Dictionary:
 		var c := pts2[(i + 1) % n] if loop or i < n - 1 else pts2[i]
 		var k := _curvature(a, b, c)
 		bank[i] = clampf(-k * limit_ms * limit_ms / 9.81 * 0.35, -0.07, 0.07)
-		if flags[i] & 2:
+		if flags[i] & 2 or is_city or city.blend(b.x, b.y) < 0.5:
 			bank[i] = 0.0
 	bank = _smooth_profile(bank, int(40.0 / DS), loop)
 	for k2: int in fixed:
@@ -617,9 +703,17 @@ func _process_road(def: Dictionary) -> Dictionary:
 		"pos": pos, "bank": bank, "flags": flags, "length": length, "n_bridges": nb, "n_tunnels": nt,
 		"j_start": j_start, "j_end": j_end,
 	}
-	if not j_start.is_empty():
+	if is_city or info.has("walk"):
+		r["city"] = true
+		r["median"] = float(info.get("median", 0.0))
+		r["park"] = float(info.get("park", 0.0))
+		r["walk"] = float(info.get("walk", 0.0))
+		r["oneway"] = bool(def.get("oneway", info.get("oneway", false)))
+		if def.has("rb_node"):
+			r["rb_node"] = def["rb_node"]
+	if j_start.has("road"):
 		junctions.append({"parent": j_start["road"], "parent_index": j_start["index"], "child": def["id"], "child_end": 0})
-	if not j_end.is_empty():
+	if j_end.has("road"):
 		junctions.append({"parent": j_end["road"], "parent_index": j_end["index"], "child": def["id"], "child_end": 1})
 	return r
 
@@ -781,6 +875,8 @@ func _meander(pts: PackedVector2Array, loop: bool, amp: float, wavelength: float
 		for z: Array in L.NO_MEANDER_ZONES:
 			var dz := pts[i].distance_to(Vector2(z[0], z[1]))
 			mask[i] *= smooth(float(z[2]), float(z[2]) + 120.0, dz)
+		# No meander through the city (its streets meet these roads at planned points).
+		mask[i] *= city.blend(pts[i].x, pts[i].y)
 	mask = _erode(mask, 90, loop)
 	mask = _smooth_profile(mask, 45, loop)
 	var out := PackedVector2Array()
@@ -981,6 +1077,8 @@ func _carve() -> void:
 		var hw: float = float(r["width"]) * 0.5 + float(r["shoulder"])
 		# Flat verge beside the shoulder; the expressway gets a wider recoverable one.
 		var core := hw + (3.0 if int(r["class"]) == L.RoadClass.HIGHWAY else 1.6)
+		if r.has("walk"):
+			core = hw + float(r["walk"]) + 0.6
 		var tube_e := hw + 0.6
 		var n := pos.size()
 		var segs := n if loop else n - 1
@@ -1127,6 +1225,22 @@ func _clamp_under_roads() -> void:
 					var idx := gz * N + gx
 					if heights[idx] > y and not holes.has(idx):
 						heights[idx] = y
+	# City intersection nodes: the ground under the node surface (a disc over the trimmed arm ends).
+	for nd: Dictionary in nodes:
+		if not nd.has("radius"):
+			continue
+		var c: Array = nd["pos"]
+		var rad := float(nd["radius"]) + 1.0
+		for gz in range(clampi(int(floor((float(c[2]) - rad + half) / CELL)), 0, N - 1), clampi(int(ceil((float(c[2]) + rad + half) / CELL)), 0, N - 1) + 1):
+			for gx in range(clampi(int(floor((float(c[0]) - rad + half) / CELL)), 0, N - 1), clampi(int(ceil((float(c[0]) + rad + half) / CELL)), 0, N - 1) + 1):
+				var wx := -half + gx * CELL
+				var wz := -half + gz * CELL
+				if Vector2(wx - float(c[0]), wz - float(c[2])).length() > rad:
+					continue
+				var gy := CityLayout.ground_y(wx, wz) - 0.12
+				var idx2 := gz * N + gx
+				if heights[idx2] > gy:
+					heights[idx2] = gy
 
 
 ## Road samples for carving: a dead end (no junction) continues 18 m along its last grade, so the blend under the

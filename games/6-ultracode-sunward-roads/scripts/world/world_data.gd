@@ -18,6 +18,9 @@ var holes: Dictionary = {}
 var meta: Dictionary = {}
 var network := RoadNetwork.new()
 var gen: WorldGen          # for the natural height function (far terrain)
+## City ground mask (data/world/city_mask.png, see CityGen.mask_image) and its rect x0, z0, width, depth.
+var city_mask: Image
+var city_rect := Vector4.ZERO
 
 
 func load_all() -> bool:
@@ -50,9 +53,31 @@ func load_all() -> bool:
 	for k in meta.get("holes", []):
 		holes[int(k)] = true
 	network.load_json(DIR + "roads.json")
+	var city: Dictionary = meta.get("city", {})
+	if city.has("mask_rect") and FileAccess.file_exists(DIR + "city_mask.png"):
+		city_mask = _png(DIR + "city_mask.png")
+		city_mask.convert(Image.FORMAT_RGBA8)
+		var mr: Array = city["mask_rect"]
+		city_rect = Vector4(mr[0], mr[1], mr[2], mr[3])
 	gen = WorldGen.new()
 	print("[world] data loaded in %d ms (%d roads, %.1f km)" % [Time.get_ticks_msec() - t0, network.roads.size(), network.total_length() / 1000.0])
 	return true
+
+
+## City mask at (x, z): r = city, g = paved lots, b = park lawn (all 0 outside the city).
+func city_at(x: float, z: float) -> Color:
+	if city_mask == null:
+		return Color(0, 0, 0, 0)
+	var u := (x - city_rect.x) / city_rect.z
+	var v := (z - city_rect.y) / city_rect.w
+	if u < 0.0 or v < 0.0 or u > 1.0 or v > 1.0:
+		return Color(0, 0, 0, 0)
+	return city_mask.get_pixel(roundi(u * (city_mask.get_width() - 1)), roundi(v * (city_mask.get_height() - 1)))
+
+
+## The city mask rect as a Rect2 (empty without a city).
+func city_box() -> Rect2:
+	return Rect2(city_rect.x, city_rect.y, city_rect.z, city_rect.w)
 
 
 static func _png(path: String) -> Image:

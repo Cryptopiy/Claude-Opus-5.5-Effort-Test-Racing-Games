@@ -12,6 +12,8 @@ const GRASS_CELL := 24.0
 const TREE_ROAD_CLEAR := 9.5     # metres from the paved road edge
 const STRIDE := 16
 const HULL_STRIDE := 13
+## City mask level above which no wild vegetation grows (CityGen.mask_image R).
+const CITY_CUT := 0.35
 ## Rocks and cacti whose top stands at least this high above the ground get a hull collider.
 const HULL_MIN_H := 0.55
 const HULL_NAMES: Array[String] = ["Rock_A", "Rock_B", "Rock_C", "Rock_Large", "Rock_Red", "Cactus_A", "Cactus_B"]
@@ -403,8 +405,35 @@ static func build_chunk(ctx: Ctx, key: Vector2i) -> Dictionary:
 	_hedges(ctx, out, b, rng, ex, near_roads, near_river)
 	rng.seed = _seed(key, 4)
 	_rows(ctx, out, b, rng, ex, near_roads)
+	_city_filter(ctx, out, org, CHUNK)
 	return {"key": key, "groups": out.packed(), "bounds": out.bounds(), "colliders": PackedFloat32Array(out.colliders),
 		"hulls": PackedFloat32Array(out.hulls)}
+
+
+## Drops the wild vegetation (trees, bushes, hedges, rocks, reeds) inside the city: the city bake plants its own
+## street and park trees.
+static func _city_filter(ctx: Ctx, out: Out, org: Vector3, size: float) -> void:
+	var cb := ctx.data.city_box()
+	if cb.size.x <= 0.0 or not cb.intersects(Rect2(org.x, org.z, size, size)):
+		return
+	for k: String in out.groups.keys():
+		var a: Array = out.groups[k]
+		var kept: Array = []
+		for i in range(0, a.size(), STRIDE):
+			if ctx.data.city_at(org.x + a[i + 3], org.z + a[i + 11]).r < CITY_CUT:
+				kept.append_array(a.slice(i, i + STRIDE))
+		if kept.is_empty():
+			out.groups.erase(k)
+		else:
+			out.groups[k] = kept
+	for pair: Array in [["colliders", 6], ["hulls", HULL_STRIDE]]:
+		var src: Array = out.get(pair[0])
+		var st: int = pair[1]
+		var kept: Array = []
+		for i in range(0, src.size(), st):
+			if ctx.data.city_at(src[i], src[i + 2]).r < CITY_CUT:
+				kept.append_array(src.slice(i, i + st))
+		out.set(pair[0], kept)
 
 
 static func add_tree(ctx: Ctx, out: Out, name: String, p: Vector3, org: Vector3, scale: float, rng: RandomNumberGenerator, lean := 0.0, lean_axis := Vector3.ZERO) -> void:
@@ -951,6 +980,7 @@ static func build_grass(ctx: Ctx, cell: Vector2i) -> Dictionary:
 	var ex := local_exclusions(ctx, org, GRASS_CELL)
 	var near_river := ctx.river_box.intersects(Rect2(org.x, org.z, GRASS_CELL, GRASS_CELL))
 	var grass := Out.new()
+	var in_city := d.city_box().intersects(Rect2(org.x, org.z, GRASS_CELL, GRASS_CELL))
 	var step := 1.2
 	var n := int(GRASS_CELL / step)
 	for gj in n:
@@ -965,6 +995,11 @@ static func build_grass(ctx: Ctx, cell: Vector2i) -> Dictionary:
 			var rdist := road_dist(ctx, x, z)
 			if h < 0.5 or rdist < 3.0 or excluded(ex, x, z, false) or in_lake(ctx, x, z, h, 0.3):
 				continue
+			if in_city:
+				var cm := d.city_at(x, z)
+				# city: no wild grass, only sparse tufts along the park edges
+				if cm.r > CITY_CUT and (cm.b < 0.5 or roll > 0.12):
+					continue
 			if near_river:
 				var rq := river_q(ctx, x, z)
 				if rq.x < 13.5 and h < rq.y + 0.8:

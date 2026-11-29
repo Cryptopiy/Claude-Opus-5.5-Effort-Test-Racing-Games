@@ -4,6 +4,7 @@ extends Node
 ##   --qa=shots   [--targets=a;b;c] [--views=0,2,4]  screenshots at teleport targets, then quit
 ##   --qa=drive   [--road=ring] [--speed=110] [--minutes=4]  autopilot lap with perf log, then quit
 ##   --qa=garage  screenshot of every car, then quit
+##   --qa=matrix  [--locs=a,b] [--combos=13:clear,..] [--mviews=chase,side,wide]  graphics before/after matrix (qa_gfx.gd)
 ##   --qa=edges   --list=ring@300;J@2;E@lighthouse;B@ring [--tag=name] [--lat=3.5]  low close-ups of road edges
 ##                (R@s road position, J@n n-th junction mouth, E@id dead end, B@id first bridge deck sample)
 ##   --time=<h> --weather=<id> --car=<id|index> --traffic=<0..1>   applied in any mode
@@ -11,6 +12,7 @@ extends Node
 ## Results are written to qa_output/ (git-ignored) and printed with a "[qa]" prefix.
 
 const QaAutopilot := preload("res://scripts/main/qa_autopilot.gd")
+const QaGfx := preload("res://scripts/main/qa_gfx.gd")
 
 var mode: String = ""
 var out_dir: String = "res://qa_output/shots"
@@ -107,12 +109,22 @@ func _run() -> void:
 			await _run_probe()
 		"spot":
 			await _run_spot()
+		"cam":
+			await _run_cam()
 		"edges":
 			await _run_edges()
 		"teleports":
 			await _run_teleports()
 		"culverts":
 			await _run_culverts()
+		"matrix":
+			await QaGfx.run(self)
+		"bench":
+			await QaGfx.run_bench(self)
+		"gpuprof":
+			await QaGfx.run_gpuprof(self)
+		"gfxmenus":
+			await QaGfx.run_menus(self)
 		_:
 			log_line("unknown qa mode " + mode)
 	log_line("done")
@@ -259,6 +271,32 @@ func _run_spot() -> void:
 			rig.active = true
 		var p := Game.player_car.global_position
 		log_line("spot %s s=%.0f car=%s ground=%.2f flags=%d" % [r.id, sv, str(p.round()), w.ground_at(p.x, p.z, p.y + 5.0), r.flag_at(sv)])
+
+
+## Free camera shots: --cams=name@x,z,h>tx,tz,th;...  (h / th = metres above the ground). The car is parked on
+## the nearest road to the target so the terrain and dressing stream in around it.
+func _run_cam() -> void:
+	var w := Game.world as World
+	var rig := Game.camera_rig as CameraRig
+	(Game.main as Node).car_input.enabled = false
+	for item in _arg("cams", "").split(";", false):
+		var nm := item.get_slice("@", 0)
+		var a := item.get_slice("@", 1).get_slice(">", 0).split(",")
+		var b := item.get_slice("@", 1).get_slice(">", 1).split(",")
+		var cam := Vector3(a[0].to_float(), 0.0, a[1].to_float())
+		var tgt := Vector3(b[0].to_float(), 0.0, b[1].to_float())
+		cam.y = w.ground_at(cam.x, cam.z, 900.0) + a[2].to_float()
+		tgt.y = w.ground_at(tgt.x, tgt.z, 900.0) + b[2].to_float()
+		var near := w.data.network.nearest(tgt, 600.0)
+		if not near.is_empty():
+			(Game.main as Node).teleport_to({"position": near["position"] + Vector3.UP * 0.5, "forward": near["forward"]})
+		await _wait_streamed()
+		rig.active = false
+		rig.global_transform = Transform3D(Basis(), cam).looking_at(tgt, Vector3.UP)
+		await _wait(_arg("settle", "1.5").to_float())
+		await shot(nm)
+		rig.active = true
+		log_line("cam %s at %s -> %s" % [nm, str(cam.round()), str(tgt.round())])
 
 
 ## Low close-ups of road edges / junctions / dead ends / bridge ends (see the header for --list).
@@ -410,6 +448,8 @@ func _run_drive() -> void:
 	if w == null:
 		return
 	var road := w.data.network.get_road(_arg("road", "ring"))
+	if road == null:
+		road = w.data.network.routes.get(_arg("road", ""))   # (a city race route: --road=rt_night_run)
 	var speed := _arg("speed", "100").to_float() / 3.6
 	var minutes := _arg("minutes", "3").to_float()
 	var start_s := _arg("start", "40").to_float()
@@ -437,6 +477,18 @@ func _run_drive() -> void:
 	var win_max := 0.0
 	var hitches := 0
 	var skip_frames := 0
+	# Frame-time percentiles and the CPU / GPU split of the main viewport (task 4 graphics budget).
+	var frame_ms := PackedFloat32Array()
+	var vp_rid := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	var gpu_sum := 0.0
+	var rcpu_sum := 0.0
+	var prof_n := 0
+	# Pipeline compilations per frame, logged with every hitch (what a long frame was spent on).
+	var pipe_info := [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]
+	var pipe_prev: Array = pipe_info.map(func(k: int) -> int: return RenderingServer.get_rendering_info(k))
 	while t < minutes * 60.0:
 		await get_tree().physics_frame
 		car = Game.player_car
@@ -453,6 +505,21 @@ func _run_drive() -> void:
 			win_max = maxf(win_max, fdt)
 			if fdt > 1.0 / 30.0:
 				hitches += 1
+			frame_ms.append(fdt * 1000.0)
+		var pipe_now: Array = pipe_info.map(func(k: int) -> int: return RenderingServer.get_rendering_info(k))
+		var gpu_f := RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
+		var rcpu_f := RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
+		if fdt > 1.0 / 30.0 and t > 3.0:
+			var dp: Array = []
+			for i in pipe_now.size():
+				dp.append(pipe_now[i] - pipe_prev[i])
+			log_line("hitch %.1f ms at t=%.1f s=%.0f %s | gpu %.2f ms, render cpu %.2f ms, process %.2f ms, physics %.2f ms | pipelines canvas/mesh/surface/draw/spec %s" % [
+				fdt * 1000.0, t, f.s, str(car.global_position.round()), gpu_f, rcpu_f,
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, str(dp)])
+		pipe_prev = pipe_now
+		gpu_sum += gpu_f
+		rcpu_sum += rcpu_f
+		prof_n += 1
 		dist += car.global_position.distance_to(last_pos)
 		last_pos = car.global_position
 		stuck = stuck + fdt if car.speed_ms < 2.0 else 0.0
@@ -481,8 +548,12 @@ func _run_drive() -> void:
 				"region": w.region_at(car.global_position),
 				"traffic": Game.traffic.active_count() if Game.traffic and Game.traffic.has_method("active_count") else -1,
 				"max_frame_ms": snappedf(win_max * 1000.0, 0.1), "hitches_total": hitches,
+				"gpu_ms": snappedf(gpu_sum / maxf(prof_n, 1), 0.01), "rcpu_ms": snappedf(rcpu_sum / maxf(prof_n, 1), 0.01),
 			}
 			win_max = 0.0
+			gpu_sum = 0.0
+			rcpu_sum = 0.0
+			prof_n = 0
 			samples.append(line)
 			log_line(JSON.stringify(line))
 		if not road.loop and f.finished:
@@ -491,6 +562,11 @@ func _run_drive() -> void:
 		"worst_frame_ms": worst * 1000.0, "frames_over_33ms": hitches, "distance_km": dist / 1000.0,
 		"mem_start_mb": mem0 / 1048576.0, "mem_end_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
 		"terrain": w.terrain.stats, "samples": samples}
+	frame_ms.sort()
+	if frame_ms.size() > 20:
+		report["p5_fps"] = 1000.0 / frame_ms[int(frame_ms.size() * 0.95)]
+		report["p1_fps"] = 1000.0 / frame_ms[int(frame_ms.size() * 0.99)]
+		report["median_fps"] = 1000.0 / frame_ms[frame_ms.size() / 2]
 	var fa := FileAccess.open(_arg("report", "res://qa_output/drive_report.json"), FileAccess.WRITE)
 	fa.store_string(JSON.stringify(report, "\t"))
-	log_line("avg fps %.1f worst %.1f ms dist %.2f km" % [report["avg_fps"], report["worst_frame_ms"], report["distance_km"]])
+	log_line("avg fps %.1f p5 %.1f p1 %.1f worst %.1f ms over33 %d dist %.2f km" % [report["avg_fps"], report.get("p5_fps", 0.0), report.get("p1_fps", 0.0), report["worst_frame_ms"], hitches, report["distance_km"]])

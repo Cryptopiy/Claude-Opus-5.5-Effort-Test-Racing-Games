@@ -30,9 +30,13 @@ static func apply(env: Environment, lights: Array[DirectionalLight3D], q: int) -
 		var sq: int = [RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW,
 			RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][q]
 		RenderingServer.environment_set_ssao_quality(sq, q < 3, 0.5, 2, 50.0, 300.0)
-	env.ssil_enabled = q >= 3
-	if q >= 3:
-		RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
+	# SSIL (screen-space bounce light) from "high" up: about 0.2-0.35 ms on high at half size (gpuprof add_ssil).
+	env.ssil_enabled = q >= 2
+	if q >= 2:
+		var iq: int = RenderingServer.ENV_SSIL_QUALITY_LOW if q == 2 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM
+		RenderingServer.environment_set_ssil_quality(iq, true, 0.5, 4, 50.0, 300.0)
+	# SDFGI stays off on every preset: +0.7-0.8 ms GPU on high, a 10 ms CPU spike when it turns on, and in this
+	# open, sun-lit world its bounce is hardly visible next to SSIL + the sky ambient (docs/GRAPHICS_REPORT.md).
 	env.sdfgi_enabled = false
 	if q >= 1:
 		RenderingServer.environment_set_volumetric_fog_volume_size([64, 64, 96, 128][q], [48, 48, 64, 96][q])

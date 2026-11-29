@@ -102,7 +102,7 @@ func _ready() -> void:
 	add_child(_chip)
 	_region_label = _label(20, Style.TEXT, 700, 3, MAP + PAD * 2.0 + 6.0, 28.0)
 	_road_label = _label(16, Style.TEXT_DIM, 500, 0, MAP + PAD * 2.0 + 34.0, 24.0)
-	Game.region_changed.connect(func(region_name: String) -> void: _set_labels(region_name.to_upper(), _road_label.text))
+	Game.region_changed.connect(func(region_name: String) -> void: _set_labels(_short_zone(region_name), _road_label.text))
 	if gps != null:
 		gps.route_changed.connect(func() -> void: _route_dirty = true)
 
@@ -244,11 +244,11 @@ func _update_labels(pos: Vector3) -> void:
 		if _road_now != null:
 			var cur := w.data.network.nearest(pos, 24.0, func(r: RoadNetwork.Road) -> bool: return r == _road_now)
 			if not cur.is_empty() and absf(float(cur["lateral"])) <= _road_now.width * 0.5 + _road_now.shoulder:
-				_set_labels(w.region_at(pos).to_upper(), _road_now.name)
+				_set_labels(_zone_label(w, pos), _road_now.name)
 				return
 		var res := w.data.network.nearest(pos, 24.0)
 		_road_now = res["road"] if not res.is_empty() else null
-		_set_labels(w.region_at(pos).to_upper(), _road_now.name if _road_now != null else "Off road")
+		_set_labels(_zone_label(w, pos), _road_now.name if _road_now != null else "Off road")
 
 
 ## Sets the two names and sizes the plate so both fit inside it with PLATE_PAD on each side (clear of
@@ -312,3 +312,13 @@ func _draw_chip() -> void:
 	Style.draw_round_rect(_chip, chip, Color(0.05, 0.05, 0.09, 0.92), 14, 2, Style.ROUTE)
 	_chip.draw_circle(chip.position + Vector2(13, 14), 4.0, Style.ROUTE, true, -1.0, true)
 	Style.draw_text(_chip, _chip_text, chip.position + Vector2(20, 20), 17, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, tw - 26.0, 700, false, 0, 0.0)
+
+
+## Zone label under the map: the region, or the district inside Velmora ("Velmora · Crown Quarter" -> "CROWN
+## QUARTER"; the "Now entering" popup carries the city name).
+func _zone_label(w: World, pos: Vector3) -> String:
+	return _short_zone(w.zone_at(pos))
+
+
+static func _short_zone(zone: String) -> String:
+	return (zone.get_slice(" · ", 1) if zone.contains(" · ") else zone).to_upper()

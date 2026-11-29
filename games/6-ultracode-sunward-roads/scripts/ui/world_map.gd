@@ -21,7 +21,7 @@ const MARGIN := 56.0
 const MAX_ZOOM := 2.6
 const HOVER_PX := 18.0
 const PAN_SPEED := 900.0
-const POI_ORDER := ["hub", "village", "hamlet", "farm", "diner", "gas", "landmark", "viewpoint", "castle", "harbour", "lighthouse", "road",
+const POI_ORDER := ["hub", "city", "village", "hamlet", "farm", "diner", "gas", "landmark", "viewpoint", "castle", "harbour", "lighthouse", "road",
 	"speed_trap", "speed_zone", "drift", "jump", "race", "time_trial", "collectible"]
 
 var gps: Node

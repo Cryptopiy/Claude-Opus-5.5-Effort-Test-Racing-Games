@@ -8,7 +8,7 @@ const SHADER := preload("res://assets/shaders/pedestrian.gdshader")
 const SKINS: Array[Color] = [Color(0.93, 0.76, 0.64), Color(0.84, 0.64, 0.48), Color(0.66, 0.46, 0.32), Color(0.42, 0.28, 0.2), Color(0.97, 0.82, 0.7)]
 
 ## h height scale, g girth, skin, hair colour, hair style (0 bald 1 short 2 long 3 ponytail 4 bun), top, sleeve (0 short 1 long 2 none),
-## bottom, bottom type (0 long 1 shorts 2 skirt), shoes, hat (0 none 1 cap 2 beanie 3 wide), hat colour, bag (0 none 1 backpack 2 shoulder 3 hand), bag colour
+## bottom, bottom type (0 long 1 shorts 2 skirt), shoes, hat (0 none 1 cap 2 beanie 3 wide 4 hard hat), hat colour, bag (0 none 1 backpack 2 shoulder 3 hand), bag colour
 static var VARIANTS: Array[Dictionary] = _make_variants()
 
 
@@ -37,7 +37,102 @@ static func _make_variants() -> Array[Dictionary]:
 	out.append(_v(1.02, 0.92, 1, Color(0.15, 0.1, 0.06), 2, Color(0.4, 0.15, 0.45), 1, Color(0.1, 0.1, 0.12), 0, Color(0.3, 0.3, 0.35), 3, Color(0.2, 0.15, 0.25), 2, Color(0.8, 0.7, 0.2)))
 	out.append(_v(1.07, 1.18, 2, Color(0.25, 0.15, 0.08), 1, Color(0.3, 0.45, 0.25), 0, Color(0.55, 0.5, 0.35), 1, Color(0.35, 0.3, 0.2), 1, Color(0.3, 0.45, 0.25), 0, none))
 	out.append(_v(0.96, 0.87, 4, Color(0.25, 0.2, 0.18), 4, Color(0.95, 0.75, 0.2), 1, Color(0.2, 0.2, 0.25), 2, Color(0.15, 0.15, 0.15), 0, none, 3, Color(0.3, 0.3, 0.7)))
+	# City looks (task 5): the same body plus accessories ("acc": [[id, colour], ...]; see ACC_*).
+	# "walk_only" looks (pram, cane) are never used for joggers, cyclists or seated people.
+	var suit := Color(0.13, 0.14, 0.18)
+	out.append(_x(_v(1.06, 1.02, 0, Color(0.2, 0.14, 0.08), 1, suit, 1, suit, 0, Color(0.06, 0.05, 0.05), 0, none, 3, Color(0.25, 0.15, 0.08)), [[ACC_TIE, Color(0.6, 0.1, 0.12)]]))
+	out.append(_x(_v(0.97, 0.9, 1, Color(0.1, 0.07, 0.05), 4, Color(0.2, 0.24, 0.38), 1, Color(0.2, 0.24, 0.38), 2, Color(0.08, 0.06, 0.06), 0, none, 2, Color(0.08, 0.08, 0.08)), [[ACC_COLLAR, Color(0.95, 0.95, 0.97)]]))
+	out.append(_x(_v(1.03, 1.0, 2, Color(0.08, 0.06, 0.05), 1, Color(0.85, 0.2, 0.12), 0, Color(0.15, 0.15, 0.18), 0, Color(0.9, 0.9, 0.9), 1, Color(0.85, 0.2, 0.12), 0, none), [[ACC_BOX_PACK, Color(0.1, 0.62, 0.6)]]))
+	out.append(_x(_v(1.01, 1.1, 4, Color(0.75, 0.6, 0.35), 1, Color(0.55, 0.8, 0.9), 0, Color(0.78, 0.7, 0.52), 1, Color(0.45, 0.32, 0.2), 3, Color(0.92, 0.88, 0.72), 1, Color(0.3, 0.42, 0.3)), [[ACC_CAMERA, Color(0.08, 0.08, 0.09)]]))
+	out.append(_x(_v(1.04, 0.92, 1, Color(0.12, 0.08, 0.05), 1, Color(0.25, 0.5, 0.32), 1, Color(0.25, 0.32, 0.5), 0, Color(0.95, 0.95, 0.95), 0, none, 1, Color(0.15, 0.15, 0.18)), [[ACC_HEADPHONES, Color(0.9, 0.9, 0.92)]]))
+	out.append(_x(_v(0.95, 0.86, 3, Color(0.05, 0.04, 0.04), 3, Color(0.5, 0.3, 0.6), 0, Color(0.2, 0.28, 0.45), 0, Color(0.9, 0.85, 0.8), 0, none, 1, Color(0.95, 0.75, 0.15)), [[ACC_HEADPHONES, Color(0.85, 0.2, 0.3)]]))
+	var old := _x(_v(0.95, 1.0, 0, Color(0.82, 0.82, 0.8), 1, Color(0.45, 0.36, 0.26), 1, Color(0.4, 0.4, 0.42), 0, Color(0.2, 0.14, 0.1), 1, Color(0.38, 0.36, 0.32), 0, none), [[ACC_CANE, Color(0.3, 0.2, 0.12)]])
+	old["walk_only"] = true
+	out.append(old)
+	var mum := _x(_v(0.97, 0.92, 1, Color(0.3, 0.18, 0.1), 2, Color(0.9, 0.5, 0.42), 1, Color(0.22, 0.3, 0.48), 0, Color(0.85, 0.85, 0.85), 0, none, 2, Color(0.5, 0.35, 0.25)), [[ACC_PRAM, Color(0.16, 0.22, 0.4)]])
+	mum["walk_only"] = true
+	out.append(mum)
+	out.append(_x(_v(1.1, 1.12, 2, Color(0.1, 0.08, 0.06), 1, Color(0.4, 0.42, 0.45), 1, Color(0.15, 0.2, 0.32), 0, Color(0.35, 0.25, 0.12), 4, Color(0.95, 0.8, 0.1), 0, none), [[ACC_VEST, Color(1.0, 0.45, 0.05)]]))
+	out.append(_x(_v(1.0, 1.05, 0, Color(0.5, 0.35, 0.2), 1, Color(0.3, 0.32, 0.3), 0, Color(0.28, 0.3, 0.25), 0, Color(0.3, 0.22, 0.12), 4, Color(0.95, 0.95, 0.95), 0, none), [[ACC_VEST, Color(0.85, 1.0, 0.1)]]))
+	out.append(_x(_v(1.02, 0.95, 3, Color(0.05, 0.04, 0.04), 1, Color(0.96, 0.96, 0.95), 1, Color(0.08, 0.08, 0.09), 0, Color(0.06, 0.06, 0.06), 0, none, 0, none), [[ACC_APRON, Color(0.1, 0.1, 0.11)]]))
+	out.append(_x(_v(0.72, 0.76, 4, Color(0.85, 0.6, 0.3), 1, Color(0.2, 0.55, 0.85), 0, Color(0.2, 0.22, 0.3), 1, Color(0.95, 0.3, 0.2), 1, Color(0.95, 0.3, 0.2), 0, none), [[ACC_SCHOOLBAG, Color(0.95, 0.7, 0.1)]]))
 	return out
+
+
+const ACC_TIE := 1
+const ACC_COLLAR := 2
+const ACC_BOX_PACK := 3
+const ACC_CAMERA := 4
+const ACC_HEADPHONES := 5
+const ACC_CANE := 6
+const ACC_PRAM := 7
+const ACC_VEST := 8
+const ACC_APRON := 9
+const ACC_SCHOOLBAG := 10
+
+
+static func _x(d: Dictionary, acc: Array) -> Dictionary:
+	d["acc"] = acc
+	return d
+
+
+## Accessories of the city looks. Pram and box backpack ride with the body (limb 0), the cane with the right hand.
+static func _accessories(b: MB, d: Dictionary) -> void:
+	for a: Array in d.get("acc", []):
+		var id: int = a[0]
+		var c := _lin(a[1] as Color)
+		b.limb = 0.0
+		b.col = c
+		match id:
+			ACC_TIE:
+				b.col = _lin(Color(0.95, 0.95, 0.97))
+				b.box(Vector3(0, 1.4, -0.098), Vector3(0.1, 0.1, 0.012))
+				b.col = c
+				b.box(Vector3(0, 1.27, -0.103), Vector3(0.045, 0.3, 0.012), 0.6)
+			ACC_COLLAR:
+				b.box(Vector3(0, 1.41, -0.098), Vector3(0.12, 0.08, 0.012))
+			ACC_BOX_PACK:
+				b.box(Vector3(0, 1.24, 0.25), Vector3(0.38, 0.4, 0.3))
+				b.col = _lin(Color(0.95, 0.95, 0.95))
+				b.box(Vector3(0, 1.3, 0.401), Vector3(0.2, 0.08, 0.01))
+			ACC_CAMERA:
+				b.box(Vector3(0, 1.27, -0.135), Vector3(0.11, 0.075, 0.06))
+				b.prism(Vector3(0, 1.27, -0.18), 0.025, 0.025, 0.04, 6)
+				b.bar(Vector3(-0.055, 1.29, -0.12), Vector3(-0.08, 1.47, -0.02), 0.008)
+				b.bar(Vector3(0.055, 1.29, -0.12), Vector3(0.08, 1.47, -0.02), 0.008)
+			ACC_HEADPHONES:
+				b.bar(Vector3(-0.118, 1.66, 0.0), Vector3(-0.07, 1.77, 0.0), 0.012)
+				b.bar(Vector3(-0.07, 1.77, 0.0), Vector3(0.07, 1.77, 0.0), 0.012)
+				b.bar(Vector3(0.07, 1.77, 0.0), Vector3(0.118, 1.66, 0.0), 0.012)
+				b.box(Vector3(-0.118, 1.64, 0.0), Vector3(0.035, 0.07, 0.07))
+				b.box(Vector3(0.118, 1.64, 0.0), Vector3(0.035, 0.07, 0.07))
+			ACC_CANE:
+				b.limb = 8.0
+				b.bar(Vector3(0.235, 0.9, -0.03), Vector3(0.25, 0.02, -0.08), 0.013)
+				b.bar(Vector3(0.235, 0.9, -0.03), Vector3(0.235, 0.92, -0.1), 0.013)
+			ACC_PRAM:
+				b.box(Vector3(0, 0.6, -0.72), Vector3(0.42, 0.26, 0.62))
+				b.prism(Vector3(0, 0.76, -0.86), 0.2, 0.21, 0.2, 8, 1.0, 0.9)
+				var dark := _lin(Color(0.08, 0.08, 0.09))
+				b.col = dark
+				for sx: float in [-0.2, 0.2]:
+					b.bar(Vector3(sx, 0.95, -0.3), Vector3(sx, 0.62, -0.45), 0.012)
+					b.bar(Vector3(sx, 0.47, -0.5), Vector3(sx, 0.13, -0.5), 0.01)
+					b.bar(Vector3(sx, 0.47, -0.95), Vector3(sx, 0.13, -0.95), 0.01)
+					b.disc_x(Vector3(sx, 0.12, -0.5), 0.12, 0.03, 10)
+					b.disc_x(Vector3(sx, 0.12, -0.95), 0.12, 0.03, 10)
+				b.bar(Vector3(-0.2, 0.95, -0.3), Vector3(0.2, 0.95, -0.3), 0.014)
+			ACC_VEST:
+				b.box(Vector3(0, 1.235, 0), Vector3(0.33, 0.43, 0.212), 1.28)
+				b.col = _lin(Color(0.82, 0.84, 0.86))
+				b.box(Vector3(0, 1.11, 0), Vector3(0.335, 0.035, 0.216))
+				b.box(Vector3(0, 1.3, 0), Vector3(0.36, 0.035, 0.22))
+			ACC_APRON:
+				b.box(Vector3(0, 0.8, -0.108), Vector3(0.32, 0.46, 0.014))
+				b.box(Vector3(0, 0.99, 0.0), Vector3(0.322, 0.03, 0.205))
+			ACC_SCHOOLBAG:
+				b.box(Vector3(0, 1.2, 0.2), Vector3(0.3, 0.4, 0.18))
+	b.limb = 0.0
 
 
 class MB:
@@ -238,6 +333,9 @@ static func build_person(d: Dictionary) -> ArrayMesh:
 	elif hat == 3:
 		b.prism(Vector3(0, 1.725, 0), 0.25, 0.25, 0.014, 10)
 		b.prism(Vector3(0, 1.77, 0), 0.1, 0.115, 0.09, 8)
+	elif hat == 4:
+		b.sphere(Vector3(0, 1.71, 0.005), 0.128, 0.78)
+		b.prism(Vector3(0, 1.69, 0.0), 0.155, 0.155, 0.014, 10)
 	var bag: int = d["bag"]
 	b.col = _lin(d["bag_c"] as Color)
 	if bag == 1:
@@ -250,6 +348,7 @@ static func build_person(d: Dictionary) -> ArrayMesh:
 	elif bag == 3:
 		b.limb = 8.0
 		b.box(Vector3(0.235, 0.74, -0.02), Vector3(0.07, 0.22, 0.17))
+	_accessories(b, d)
 	return b.to_mesh()
 
 

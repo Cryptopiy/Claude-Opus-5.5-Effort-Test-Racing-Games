@@ -39,7 +39,7 @@ state is summarised in `OPUS_5.5_FINAL_REPORT.md`.
 | Vehicle effects (smoke, dust, spray, skid marks, backfire, sparks, dirt) | WORKING | |
 | Vegetation + settlements | WORKING | all four regions dressed with the Blender nature kit; 431 settlement props from the Blender buildings/roadside kits |
 | Blender prop kits (buildings, roadside, nature) + traffic vehicle models | WORKING | 74 kit props (24 nature, 25 roadside, 25 buildings/landmarks) + 6 traffic vehicles, reviewed in Blender, all 74 contract names load from the kits (`PROPLIB_OK`), pre-merged by `tools/bake_props.tscn` |
-| Windows build (standalone exe) | WORKING | `export_presets.cfg` "Windows Desktop" exports `build/windows/SunwardRoads.exe` (single 145 MB exe, pack embedded, world data included); the exported exe loads the world and passes `--qa=teleports` 30/30 |
+| Windows build (standalone exe) | WORKING | `export_presets.cfg` "Windows Desktop" exports `build/windows/SunwardRoads.exe` (single exe, pack embedded, world data included; 243 MB since the PBR texture library of task 4); the exported exe loads the world and passes `--qa=teleports` 30/30 (re-checked after task 4) |
 | Traffic overtaking through the oncoming lane on two-lane roads (stretch) | NOT IMPLEMENTED | traffic changes lanes and overtakes only on the 4-lane expressway; race rivals do pass through the oncoming half when it is clear |
 | Parked cars at rest areas / fuel stations (stretch) | PARTIAL | parked cars line the Millbrook and Gullhaven streets; none at the fuel stations |
 | Photo spots / hidden cars (activities stretch) | NOT IMPLEMENTED | collectibles are the 20 festival flags |
@@ -47,3 +47,13 @@ state is summarised in `OPUS_5.5_FINAL_REPORT.md`.
 | Gamepad support | NOT IMPLEMENTED | intentionally left out at the user's request (keyboard + mouse only) |
 | Further audio work / audio QA | NOT IMPLEMENTED | stopped at the user's request on 2026-10-24; the procedural audio above stays as implemented, test runs are muted |
 | Pedestrians and cyclists (pavements, 19 looks, sitting/standing/talking/jogging, flee from cars, no colliders, insurance relocation) | WORKING | procedural MultiMesh people with vertex-shader animation, `pedestrians` console command and F2 slider; verified by `pedestrians_verify` |
+| Graphics pass (task 4): PBR materials, terrain, roads, light, clouds, wet roads, vegetation LOD + leaf cards, rocks, water, building facades, windows, car glass / paint | WORKING | before / after pairs in `docs/screenshots/graphics_after/`, report `docs/GRAPHICS_REPORT.md`; 27 generated PBR sets (`tools/make_pbr_library.py`), leaf cards and low LODs built in Blender (`tools/blender/props/nature_lod.py`) |
+| Graphics options: anti-aliasing (Off / FXAA / SMAA / TAA / TAA + SMAA), upscaler (Bilinear / FSR 1 / FSR 2), FSR sharpness | WORKING | pause menu settings, F2 debug menu, environment panel (N), console `gfx`; saved settings with safe defaults (TAA, FSR 1 below 100 % scale) |
+| Performance budget "high" 1080p (avg >= 120, p5 >= 75 FPS) | WORKING | 121.8-127.4 FPS avg / p5 88.7-99.2 in 3.2 min ring drives, 124.7 / 81.7 in a 15 min lap (one earlier lap 117.7 with two sporadic 81-83 ms frames); tree shadow proxies, cheaper terrain; numbers in `docs/GRAPHICS_REPORT.md` |
+| SDFGI | NOT IMPLEMENTED | measured +0.7-0.8 ms GPU and a 10 ms spike when enabled, hardly visible in this sun-lit world; SSIL from "high" instead |
+| Car interiors on PBR materials | PARTIAL | glass and paint redone; dashboards and seats keep their flat kit materials |
+| City Velmora (task 5): 6 districts, 11.7 km of new streets, 4/5-way nodes, 19 signalised junctions, 2 roundabouts, kerbs, pavements, markings | WORKING | `docs/CITY_DESIGN.md`, `docs/CITY_REPORT.md`, screenshots `docs/screenshots/city/`; `city_verify`, `traffic_test city_*` |
+| City traffic: signals, give-way, roundabouts, bus line, parking, taxi / city bus / garbage truck | WORKING | `traffic_test` city_lights / gridlock / roundabout / bus / parked / soak |
+| City pedestrians: zebras by signal, crowds, plazas, 12 new looks, no colliders | WORKING | `pedestrians_verify --part=all` |
+| City events: Velmora Night Run street race, speed camera, 13 flags | WORKING | race route `rt_night_run`, signals held green for the race |
+| City weather matrix (rain / fog / storm / snow shots) | PARTIAL | only day and night frames were reviewed for task 5 |

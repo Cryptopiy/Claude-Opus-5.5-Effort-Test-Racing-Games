@@ -79,6 +79,15 @@ var stuck_t: float = 0.0
 var flip_t: float = 0.0
 var offlane_t: float = 0.0
 var lane_change_t: float = 0.0
+## Turn intent at a city node (a movement its current lane does not offer, e.g. a left turn from the kerb lane):
+## the sibling lane to move into before the stop line and the movement (LaneGraph.Connector.move) to take there.
+var intent_lane: LaneGraph.Lane
+var intent_move: int = -1
+## Bus line 1 (CityTransit): route index of the street it is on (-1: not a line bus), next stop, dwell time there.
+var line_ri: int = -1
+var stop_i: int = -1
+var dwell: float = 0.0
+var stops_served: int = 0
 
 # --- representation
 var visual: Node3D

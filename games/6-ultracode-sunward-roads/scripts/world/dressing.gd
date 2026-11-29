@@ -40,6 +40,13 @@ const LOD := {
 	"hedge": [1.0, 370.0, 420.0],
 	"hedgefar": [2.0, 370.0, 420.0],
 }
+## Detail levels of a tree / bush group, all drawn from the group's own instance buffer (PropLibrary.cards / low):
+## leaf cards over the model up to CARD_RANGE metres (per quality preset, 0 = none; they thin out over the last
+## CARD_FADE of it and never cast shadows), the full model up to the MID_LOD band, the low model from there to
+## the far stand-in. Card instances only exist for the chunks around the camera.
+const CARD_RANGE := [0.0, 70.0, 110.0, 150.0]
+const CARD_FADE := 0.4
+const MID_LOD := [200.0, 240.0]
 const QUALITY_RANGE := [0.6, 0.8, 1.0, 1.2]
 const QUALITY_DENSITY := [0.55, 0.8, 1.0, 1.0]
 const QUALITY_GRASS := [50.0, 75.0, 100.0, 120.0]
@@ -53,6 +60,8 @@ class DChunk:
 	var colliders := PackedFloat32Array()
 	var hulls := PackedFloat32Array()
 	var instances: int = 0
+	var card_src: Array = []        # [cards mesh, instance buffer, custom AABB] per group that has leaf cards
+	var card_rids: Array[RID] = []
 
 
 var world: World
@@ -79,6 +88,8 @@ var _perf_max: int = 0
 var _perf_frames: int = 0
 var _perf_t: float = 0.0
 var _perf_log := false
+var _card_end: float = 0.0
+var _card_chunks: Dictionary = {}    # keys of the chunks whose leaf cards are instanced
 var _far_task: int = -1
 var _far_out: Dictionary = {}       # written by the far-mesh task only, read after it completes
 var _start_ms: int = 0
@@ -182,16 +193,32 @@ func _restart() -> void:
 ## Cross-fade distances (foliage.gdshader `lod`) on the materials of the tree / hedge models and their far
 ## stand-ins: only dressing draws these meshes, and every instance of them uses the same distances.
 func _apply_lod() -> void:
+	_card_end = CARD_RANGE[_quality()]
+	var card_fade := Vector2(_card_end * (1.0 - CARD_FADE), _card_end)
 	for nm: String in Rules.INFO_NAMES:
+		var mesh := PropLibrary.mesh(nm)
+		var cards := PropLibrary.cards(nm)
+		if cards != null:
+			Mats.set_mesh_param(cards, &"fade", card_fade)
+			# under the cards the shell is the shaded inside of the crown
+			Mats.set_mesh_param(mesh, &"core_fade", card_fade if _card_end > 0.0 else Vector2.ZERO)
 		var near := "hedge" if nm == "Hedge" else ("tree" if nm.begins_with("Tree_") else "")
 		if near == "":
 			continue
 		var lod: Array = LOD[near]
 		var f0: float = lod[1] * _range_scale
 		var f1: float = lod[2] * _range_scale
-		Mats.set_mesh_lod(PropLibrary.mesh(nm), Vector3(1.0, f0, f1))
+		var low := PropLibrary.low(nm) if near == "tree" else null
+		if low != null:
+			var m0: float = MID_LOD[0] * _range_scale
+			var m1: float = MID_LOD[1] * _range_scale
+			Mats.set_mesh_lod_range(mesh, Vector4(-1.0, -1.0, m0, m1))
+			Mats.set_mesh_lod_range(low, Vector4(m0, m1, f0, f1))
+			Mats.set_mesh_lod_range(PropLibrary.shadow_proxy(nm), Vector4(-1.0, -1.0, m0, m1))
+		else:
+			Mats.set_mesh_lod(mesh, Vector3(1.0, f0, f1))
 		var fm: Mesh = Rules.far_meshes.get(nm)
-		if fm != null and fm != PropLibrary.mesh(nm):
+		if fm != null and fm != mesh:
 			Mats.set_mesh_lod(fm, Vector3(2.0, f0, f1))
 
 
@@ -209,6 +236,7 @@ func _process(delta: float) -> void:
 	if _want_t <= 0.0:
 		_want_t = 0.2
 		_update_wants()
+		_update_cards()
 	_drain_free_queue()
 	_commit()
 	grass.update(_cam)
@@ -321,21 +349,15 @@ func _apply(res: Dictionary) -> void:
 		var mesh: Mesh = Rules.far_meshes.get(nm) if layer.ends_with("far") else PropLibrary.mesh(nm)
 		if mesh == null:
 			continue
-		var mm := RenderingServer.multimesh_create()
-		RenderingServer.multimesh_allocate_data(mm, count, RenderingServer.MULTIMESH_TRANSFORM_3D, false, true)
-		RenderingServer.multimesh_set_mesh(mm, mesh.get_rid())
 		# instance origins' bounds plus the props' own size (crowns, up to ~12 m out and 30 m up)
 		var ob: AABB = res["bounds"].get(gk, AABB(Vector3(0.0, -50.0, 0.0), Vector3(CHUNK, 450.0, CHUNK)))
-		RenderingServer.multimesh_set_custom_aabb(mm, AABB(ob.position - Vector3(12.0, 4.0, 12.0), ob.size + Vector3(24.0, 34.0, 24.0)))
-		RenderingServer.multimesh_set_buffer(mm, buf)
-		var inst := RenderingServer.instance_create2(mm, scenario)
-		RenderingServer.instance_set_transform(inst, Transform3D(Basis(), org))
+		var box := AABB(ob.position - Vector3(12.0, 4.0, 12.0), ob.size + Vector3(24.0, 34.0, 24.0))
 		var lp: Array = LAYERS[layer]
-		RenderingServer.instance_geometry_set_cast_shadows_setting(inst, RenderingServer.SHADOW_CASTING_SETTING_ON if lp[4] else RenderingServer.SHADOW_CASTING_SETTING_OFF)
 		var begin: float = lp[0] * _range_scale
 		var end: float = lp[1] * _range_scale
+		var low: Mesh = PropLibrary.low(nm) if layer == "tree" else null
 		if LOD.has(layer):
-			# The chunk ranges only bound the per-tree cross-fade: Godot measures them to the custom AABB's centre,
+			# The chunk ranges only bound the per-tree hand-over: Godot measures them to the custom AABB's centre,
 			# which is up to `reach` metres from any tree in the group.
 			var lod: Array = LOD[layer]
 			var f0: float = lod[1] * _range_scale
@@ -343,12 +365,26 @@ func _apply(res: Dictionary) -> void:
 			var reach := (ob.size * 0.5 + Vector3(0.0, 13.0, 0.0)).length() + 2.0
 			if lod[0] < 1.5:
 				end = f1 + reach
+				if low != null:
+					# full model up to the mid band, low model from there to the far stand-in
+					var mid_end: float = MID_LOD[1] * _range_scale + reach
+					_add_instances(c, low, buf, count, box, org, scenario, maxf(MID_LOD[0] * _range_scale - reach, 0.0), end, lp)
+					end = mid_end
 			else:
 				begin = maxf(f0 - reach, 0.0)
-		RenderingServer.instance_geometry_set_visibility_range(inst, begin, end, lp[2], lp[3], RenderingServer.VISIBILITY_RANGE_FADE_SELF)
-		c.rids.append(inst)
-		c.rids.append(mm)
+		var proxy: Mesh = PropLibrary.shadow_proxy(nm) if low != null and lp[4] else null
+		if proxy != null:
+			# The near trees cast their shadow with the low model (same silhouette at shadow-map resolution, about a
+			# third of the vertices in the four cascades); the full model is drawn without a shadow.
+			_add_instances(c, mesh, buf, count, box, org, scenario, begin, end, lp, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+			_add_instances(c, proxy, buf, count, box, org, scenario, begin, end, lp, RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		else:
+			_add_instances(c, mesh, buf, count, box, org, scenario, begin, end, lp)
 		c.instances += count
+		if layer == "tree" or layer == "bush":
+			var cards := PropLibrary.cards(nm)
+			if cards != null:
+				c.card_src.append([cards, buf, box])
 	c.colliders = res["colliders"]
 	c.hulls = res.get("hulls", PackedFloat32Array())
 	c.state = 2
@@ -356,8 +392,69 @@ func _apply(res: Dictionary) -> void:
 	stats["instances"] += c.instances
 
 
+func _add_instances(c: DChunk, mesh: Mesh, buf: PackedFloat32Array, count: int, box: AABB, org: Vector3, scenario: RID,
+		begin: float, end: float, lp: Array, shadow := -1) -> void:
+	var mm := RenderingServer.multimesh_create()
+	RenderingServer.multimesh_allocate_data(mm, count, RenderingServer.MULTIMESH_TRANSFORM_3D, false, true)
+	RenderingServer.multimesh_set_mesh(mm, mesh.get_rid())
+	RenderingServer.multimesh_set_custom_aabb(mm, box)
+	RenderingServer.multimesh_set_buffer(mm, buf)
+	var inst := RenderingServer.instance_create2(mm, scenario)
+	RenderingServer.instance_set_transform(inst, Transform3D(Basis(), org))
+	if shadow < 0:
+		shadow = RenderingServer.SHADOW_CASTING_SETTING_ON if lp[4] else RenderingServer.SHADOW_CASTING_SETTING_OFF
+	RenderingServer.instance_geometry_set_cast_shadows_setting(inst, shadow as RenderingServer.ShadowCastingSetting)
+	RenderingServer.instance_geometry_set_visibility_range(inst, begin, end, lp[2], lp[3], RenderingServer.VISIBILITY_RANGE_FADE_SELF)
+	c.rids.append(inst)
+	c.rids.append(mm)
+
+
+## Leaf cards exist only around the camera: instanced when a chunk comes within their range, freed past it.
+func _update_cards() -> void:
+	if _card_end <= 0.0:
+		return
+	for key: Vector2i in _card_chunks.keys():
+		if _chunk_dist(key) > _card_end + 70.0:
+			_free_cards(key)
+	var ci := floori((_cam.x + HALF) / CHUNK)
+	var cj := floori((_cam.z + HALF) / CHUNK)
+	var r := int(ceil((_card_end + 30.0) / CHUNK)) + 1
+	var scenario := get_world_3d().scenario
+	for j in range(cj - r, cj + r + 1):
+		for i in range(ci - r, ci + r + 1):
+			var key := Vector2i(i, j)
+			var c: DChunk = chunks.get(key)
+			if c == null or c.state != 2 or c.card_src.is_empty() or _card_chunks.has(key) or _chunk_dist(key) > _card_end + 30.0:
+				continue
+			var org := Vector3(-HALF + key.x * CHUNK, 0.0, -HALF + key.y * CHUNK)
+			for src: Array in c.card_src:
+				var buf: PackedFloat32Array = src[1]
+				var mm := RenderingServer.multimesh_create()
+				RenderingServer.multimesh_allocate_data(mm, buf.size() / Rules.STRIDE, RenderingServer.MULTIMESH_TRANSFORM_3D, false, true)
+				RenderingServer.multimesh_set_mesh(mm, (src[0] as Mesh).get_rid())
+				RenderingServer.multimesh_set_custom_aabb(mm, src[2])
+				RenderingServer.multimesh_set_buffer(mm, buf)
+				var inst := RenderingServer.instance_create2(mm, scenario)
+				RenderingServer.instance_set_transform(inst, Transform3D(Basis(), org))
+				RenderingServer.instance_geometry_set_cast_shadows_setting(inst, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+				c.card_rids.append(inst)
+				c.card_rids.append(mm)
+			_card_chunks[key] = true
+
+
+func _free_cards(key: Vector2i) -> void:
+	_card_chunks.erase(key)
+	var c: DChunk = chunks.get(key)
+	if c == null:
+		return
+	for rid in c.card_rids:
+		RenderingServer.free_rid(rid)
+	c.card_rids.clear()
+
+
 func _free_chunk(key: Vector2i) -> void:
 	var c: DChunk = chunks[key]
+	_free_cards(key)
 	for rid in c.rids:
 		RenderingServer.free_rid(rid)
 	if c.state == 2:

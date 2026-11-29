@@ -13,16 +13,16 @@ enum Far { NONE = -1, CONIFER, BROADLEAF, PALM, HEDGE }
 ## at the ~600 m cross-fade, where the model's thin branches, fronds and sparse crowns fade under TAA
 ## (measured with the Blender kit by tools/tests/dressing_far_lod_test.gd; re-measure after re-exporting it).
 const SPECIES := {
-	"Tree_Oak_A": {"far": Far.BROADLEAF, "trunk": 0.38, "leaf": Color(0.30, 0.46, 0.17), "far_k": 0.9},
-	"Tree_Oak_B": {"far": Far.BROADLEAF, "trunk": 0.34, "leaf": Color(0.42, 0.53, 0.2), "far_k": 0.94},
-	"Tree_Pine_A": {"far": Far.CONIFER, "trunk": 0.28, "leaf": Color(0.15, 0.32, 0.18), "far_k": 0.82},
-	"Tree_Pine_B": {"far": Far.CONIFER, "trunk": 0.26, "leaf": Color(0.13, 0.27, 0.2), "far_k": 0.87},
-	"Tree_Poplar": {"far": Far.BROADLEAF, "trunk": 0.26, "leaf": Color(0.38, 0.53, 0.21), "far_k": 0.88},
-	"Tree_Birch": {"far": Far.BROADLEAF, "trunk": 0.17, "leaf": Color(0.53, 0.64, 0.26), "far_k": 0.76},
-	"Tree_Palm": {"far": Far.PALM, "trunk": 0.26, "leaf": Color(0.33, 0.53, 0.2), "far_k": 0.71},
-	"Tree_Olive": {"far": Far.BROADLEAF, "trunk": 0.3, "leaf": Color(0.5, 0.57, 0.39), "far_k": 0.73},
+	"Tree_Oak_A": {"far": Far.BROADLEAF, "trunk": 0.38, "leaf": Color(0.30, 0.46, 0.17), "far_k": 0.98},
+	"Tree_Oak_B": {"far": Far.BROADLEAF, "trunk": 0.34, "leaf": Color(0.42, 0.53, 0.2), "far_k": 1.02},
+	"Tree_Pine_A": {"far": Far.CONIFER, "trunk": 0.28, "leaf": Color(0.15, 0.32, 0.18), "far_k": 1.03},
+	"Tree_Pine_B": {"far": Far.CONIFER, "trunk": 0.26, "leaf": Color(0.13, 0.27, 0.2), "far_k": 1.1},
+	"Tree_Poplar": {"far": Far.BROADLEAF, "trunk": 0.26, "leaf": Color(0.38, 0.53, 0.21), "far_k": 0.96},
+	"Tree_Birch": {"far": Far.BROADLEAF, "trunk": 0.17, "leaf": Color(0.53, 0.64, 0.26), "far_k": 1.07},
+	"Tree_Palm": {"far": Far.PALM, "trunk": 0.26, "leaf": Color(0.33, 0.53, 0.2), "far_k": 0.85},
+	"Tree_Olive": {"far": Far.BROADLEAF, "trunk": 0.3, "leaf": Color(0.5, 0.57, 0.39), "far_k": 0.95},
 	"Tree_Dead": {"far": Far.NONE, "trunk": 0.28, "leaf": Color(0.45, 0.4, 0.34)},
-	"Hedge": {"far": Far.HEDGE, "trunk": 0.0, "leaf": Color(0.22, 0.38, 0.15), "far_k": 0.84},
+	"Hedge": {"far": Far.HEDGE, "trunk": 0.0, "leaf": Color(0.22, 0.38, 0.15), "far_k": 0.95},
 }
 
 const FOLIAGE := ["Tree_Oak_A", "Tree_Oak_B", "Tree_Pine_A", "Tree_Pine_B", "Tree_Poplar", "Tree_Birch", "Tree_Palm",

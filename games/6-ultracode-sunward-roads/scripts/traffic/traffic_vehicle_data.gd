@@ -36,6 +36,9 @@ extends Resource
 ## Region ids (0 vale, 1 highlands, 2 mesa, 3 coast); empty = everywhere.
 @export var allowed_regions: PackedInt32Array = PackedInt32Array()
 @export var spawn_weight: float = 1.0
+## City districts (CityLayout.DISTRICTS ids) -> spawn weight multiplier on city streets (classes 7..11); a district
+## that is not listed keeps the plain weight.
+@export var district_weights: Dictionary = {}
 ## Keys of Game.PAINT_COLORS the vehicle is painted with.
 @export var paints: PackedStringArray = PackedStringArray(["white", "silver", "grey", "blue", "red"])
 ## 0 gloss, 1 matte, 2 metallic (picked at random among these).

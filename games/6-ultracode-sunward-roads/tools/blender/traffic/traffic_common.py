@@ -17,18 +17,22 @@ import sys
 import math
 import json
 import importlib
+import importlib.util
 
 import bpy
 import bmesh
 from mathutils import Vector, Matrix
 
-PROJECT = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort"
+PROJECT = r"<project-dir>"
 sys.path.insert(0, os.path.join(PROJECT, 'tools', 'blender'))
 import car_kit as ck  # noqa: E402
 
 GLB_DIR = os.path.join(PROJECT, 'assets', 'imported', 'traffic')
 DOC_DIR = os.path.join(PROJECT, 'docs', 'blender_props')
 IDS = ['hatch_small', 'van_delivery', 'lorry_box', 'bus_coach', 'tractor_farm', 'pickup_work']
+# Velmora (task 5) city vehicles: variants of the base vehicles above, built under SUNWARD_GODOT/City/City_<id>.
+CITY_IDS = ['taxi_city', 'bus_city', 'garbage_truck']
+GROUP_OF = dict([(i, 'Traffic') for i in IDS] + [(i, 'City') for i in CITY_IDS])
 REF_NAME = 'QA_Ref_1.8m'
 
 
@@ -37,12 +41,12 @@ def _groups():
     root = bpy.context.view_layer.layer_collection.children.get('SUNWARD_GODOT')
     if root is None:
         return []
-    return [root.children.get(g) for g in ('Cars', 'Traffic') if root.children.get(g) is not None]
+    return [root.children.get(g) for g in ('Cars', 'Traffic', 'City') if root.children.get(g) is not None]
 
 
 def solo(car_id):
-    """Exclude (view layer only) every Cars/* and Traffic/* collection except Traffic_<car_id>."""
-    keep = 'Traffic_' + car_id
+    """Exclude (view layer only) every Cars/* and Traffic/* collection except <group>_<car_id> (Traffic or City)."""
+    keep = '%s_%s' % (GROUP_OF.get(car_id, 'Traffic'), car_id)
     out = []
     for g in _groups():
         for lc in g.children:
@@ -402,6 +406,75 @@ def save_master():
         raise RuntimeError('refusing to save: open file is %s' % path)
     bpy.ops.wm.save_mainfile()
     return path
+
+
+# ---------------------------------------------------------------------------------------------------- city variants
+def load_base(base_id):
+    """Import a base vehicle script (tools/blender/traffic/<base_id>.py) as a module without running its main block;
+    the variant scripts patch its globals / functions and call its build()."""
+    path = os.path.join(PROJECT, 'tools', 'blender', 'traffic', base_id + '.py')
+    spec = importlib.util.spec_from_file_location('_base_' + base_id, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _purge_collection(name):
+    col = bpy.data.collections.get(name)
+    if col is None:
+        return
+
+    def purge(c):
+        for ch in list(c.children):
+            purge(ch)
+            bpy.data.collections.remove(ch)
+        for ob in list(c.objects):
+            data = ob.data
+            bpy.data.objects.remove(ob, do_unlink=True)
+            if data is not None and getattr(data, 'users', 1) == 0 and isinstance(data, bpy.types.Mesh):
+                bpy.data.meshes.remove(data)
+    purge(col)
+    bpy.data.collections.remove(col)
+
+
+def build_in_group(mod, group='City'):
+    """mod.build() (which files the vehicle under Traffic/Traffic_<id>), then move the collection to
+    SUNWARD_GODOT/<group>/<group>_<id>. The previous build of the same id is purged first, so the object names stay
+    exact (no .001 suffixes). Collections and objects of other vehicles are never touched."""
+    cid = mod.CAR_ID
+    _purge_collection('%s_%s' % (group, cid))
+    car = mod.build()
+    col = car.col
+    for parent in list(bpy.data.collections):
+        if parent.children.get(col.name) is not None:
+            parent.children.unlink(col)
+    ck.group_collection(group).children.link(col)
+    col.name = '%s_%s' % (group, cid)
+    bpy.context.view_layer.update()
+    return car
+
+
+def run_variant(mod, meta, wheel_R, wheel_W, render_kw, export_glb=False, render=False, keep_solo=False,
+                group='City'):
+    """The usual vehicle main block (build, weighted normals, QA, hero render, GLB export) for a variant module."""
+    car = build_in_group(mod, group)
+    finish_body(car)
+    meta['width_body'] = car.info['width_body']
+    if 'length_body' in car.info:
+        meta['length_body'] = car.info['length_body']
+    print('tris', ck.tri_counts(car))
+    print('qa', qa(car, wheel_R, wheel_W))
+    if render:
+        print('render', render_hero(car, os.path.join(DOC_DIR, 'traffic_%s.png' % car.car_id), **render_kw))
+    if export_glb:
+        res, ver, data = export(car, meta)
+        print('export', res, ver)
+        print('dims L %.3f W %.3f H %.3f wb %.3f' % (data['length'], data['width'], data['height_overall'],
+                                                    data['wheelbase']))
+    if keep_solo:
+        solo(car.car_id)
+    return car
+
 
 
 if __name__ == '__main__':

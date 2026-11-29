@@ -15,7 +15,7 @@ import bmesh
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
-PROJECT = r"W:\YouTube\Opus 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort"
+PROJECT = r"<project-dir>"
 REVIEW = os.path.join(PROJECT, 'tools', 'blender', 'review')
 CID = 'sora_s2'
 CHECKS = globals().get('CHECKS', {'zfight', 'backfaces', 'steer', 'under'})

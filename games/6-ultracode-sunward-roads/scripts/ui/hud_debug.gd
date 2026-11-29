@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 		_pos = car.global_position
 		_kmh = car.get_speed_kmh()
 	if Game.world is World:
-		_region = (Game.world as World).region_at(_pos)
+		_region = (Game.world as World).zone_at(_pos)
 	queue_redraw()
 
 

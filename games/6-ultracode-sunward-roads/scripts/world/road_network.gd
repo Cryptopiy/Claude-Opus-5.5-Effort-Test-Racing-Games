@@ -26,6 +26,17 @@ class Road:
 	var ds: float
 	var j_start: Dictionary
 	var j_end: Dictionary
+	## City streets (Velmora): planted median width, parking strip per side (inside `width`), sidewalk width beside
+	## each kerb, one-way (only the dir +1 lanes exist), roundabout node of a circulatory loop.
+	var city: bool = false
+	var median: float = 0.0
+	var park: float = 0.0
+	var walk: float = 0.0
+	var oneway: bool = false
+	var rb_node: String = ""
+	## Race route (a virtual road chained from city streets, RoadNetwork.routes): node id -> arm indices the route
+	## uses there (the signals hold them green during the race).
+	var route_nodes: Dictionary = {}
 
 	func count() -> int:
 		return pos.size()
@@ -77,14 +88,29 @@ class Road:
 
 	## Lateral offset of the centre of a lane. lane >= 1: right side (forward), lane <= -1: left side.
 	func lane_offset(lane: int) -> float:
-		var lw := (width - 0.6) / float(lanes * 2)
+		if oneway:
+			# One-way: the lanes share the whole carriageway (between the parking strips), lane 1 on the left.
+			var lw1 := (width - 0.6 - park * 2.0) / float(lanes)
+			var o1 := -(width - 0.6 - park * 2.0) * 0.5 + lw1 * (float(absi(lane)) - 0.5)
+			return o1 if lane > 0 else -o1
+		var lw := (width - 0.6 - median - park * 2.0) / float(lanes * 2)
 		var k := absi(lane)
-		var o := lw * (float(k) - 0.5)
+		var o := median * 0.5 + lw * (float(k) - 0.5)
 		return o if lane > 0 else -o
+
+	## Kerb-to-kerb half width (the sidewalk starts here).
+	func kerb_hw() -> float:
+		return width * 0.5 + shoulder
 
 
 var roads: Array[Road] = []
 var junctions: Array = []
+## City intersection nodes (roads.json "nodes"): {id, kind, name, pos [x,y,z], radius, arms: [{road, end, pos, dir,
+## hw, trim, class}]}; roundabouts: {id, kind, pos, r, loop (road id)}.
+var nodes: Array = []
+## Race routes (CityLayout.RACE_ROUTES): virtual roads chained from city streets, found by get_road() but not part
+## of `roads` (no mesh, no traffic, no nearest() hits).
+var routes: Dictionary = {}
 var ds: float = 3.0
 var _hash: Dictionary = {}
 
@@ -122,9 +148,20 @@ func load_json(path: String) -> bool:
 		r.length = float(rd["length"])
 		r.j_start = rd.get("j_start", {})
 		r.j_end = rd.get("j_end", {})
+		r.city = bool(rd.get("city", false))
+		r.median = float(rd.get("median", 0.0))
+		r.park = float(rd.get("park", 0.0))
+		r.walk = float(rd.get("walk", 0.0))
+		r.oneway = bool(rd.get("oneway", false))
+		r.rb_node = String(rd.get("rb_node", ""))
 		roads.append(r)
 	junctions = d.get("junctions", [])
+	nodes = d.get("nodes", [])
 	_build_hash()
+	for rid: String in CityLayout.RACE_ROUTES:
+		var rr := _build_route(rid, CityLayout.RACE_ROUTES[rid])
+		if rr != null:
+			routes[rid] = rr
 	return true
 
 
@@ -132,7 +169,7 @@ func get_road(id: String) -> Road:
 	for r in roads:
 		if r.id == id:
 			return r
-	return null
+	return routes.get(id)
 
 
 func total_length() -> float:
@@ -217,3 +254,99 @@ func edge_clearance(p: Vector3, radius := 40.0) -> float:
 					var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
 					best = minf(best, q.distance_to(a + ab * t) - (r.width * 0.5 + r.shoulder))
 	return best
+
+
+## Flag of route samples that cross an intersection box (the gap between two chained streets): no gates there.
+const ROUTE_NODE_FLAG := 8
+
+
+## A race route as one virtual road: the city streets of `def.streets` chained end to end (each oriented to follow
+## the previous one), the node boxes between them bridged by straight lines, resampled every `ds`. Its width is
+## the narrowest carriageway on the way (between the parking strips), one lane per direction.
+func _build_route(rid: String, def: Dictionary) -> Road:
+	var segs: Array[Road] = []
+	for sid: String in def["streets"]:
+		var sr := get_road(sid)
+		if sr == null:
+			push_warning("[roads] route %s: street %s missing" % [rid, sid])
+			return null
+		segs.append(sr)
+	if segs.size() < 2:
+		return null
+	var pts := PackedVector3Array()
+	var gap := PackedByteArray()
+	var width := INF
+	for i in segs.size():
+		var r := segs[i]
+		var n := r.pos.size()
+		var fwd := true
+		if i == 0:
+			var nx := segs[1]
+			fwd = _end_gap(r.pos[n - 1], nx) < _end_gap(r.pos[0], nx)
+		else:
+			var last := pts[pts.size() - 1]
+			fwd = last.distance_to(r.pos[0]) < last.distance_to(r.pos[n - 1])
+		for k in n:
+			pts.append(r.pos[k] if fwd else r.pos[n - 1 - k])
+			gap.append(1 if k == 0 and i > 0 else 0)
+		width = minf(width, r.width - 2.0 * r.park - r.median)
+	var out := Road.new()
+	out.idx = -1
+	out.id = rid
+	out.name = String(def.get("name", rid))
+	out.cls = segs[0].cls
+	out.loop = false
+	out.width = width
+	out.lanes = 1
+	out.shoulder = 0.0
+	out.limit = segs[0].limit
+	out.surface = &"asphalt"
+	out.traffic = false
+	out.marking = 0
+	out.ds = ds
+	out.city = true
+	# Resample: one point every ds along the chained polyline; samples on a bridging segment are flagged.
+	var pos := PackedVector3Array([pts[0]])
+	var flags := PackedByteArray([0])
+	var acc := 0.0
+	var next := ds
+	for k in range(1, pts.size()):
+		var a := pts[k - 1]
+		var b := pts[k]
+		var l := a.distance_to(b)
+		while next <= acc + l and l > 0.0:
+			pos.append(a.lerp(b, (next - acc) / l))
+			flags.append(ROUTE_NODE_FLAG if gap[k] == 1 else 0)
+			next += ds
+		acc += l
+	out.pos = pos
+	out.flags = flags
+	out.bank = PackedFloat32Array()
+	out.bank.resize(pos.size())
+	out.length = float(pos.size() - 1) * ds
+	# The node between each pair of streets and the two arms the route uses there.
+	for i in range(segs.size() - 1):
+		var a_id := segs[i].id
+		var b_id := segs[i + 1].id
+		for nd: Dictionary in nodes:
+			var arms: Array = nd.get("arms", [])
+			var ia := -1
+			var ib := -1
+			for j in arms.size():
+				var rd := String((arms[j] as Dictionary).get("road", ""))
+				if rd == a_id:
+					ia = j
+				elif rd == b_id:
+					ib = j
+			if ia >= 0 and ib >= 0:
+				var held: Array = out.route_nodes.get(String(nd["id"]), [])
+				for j: int in [ia, ib]:
+					if not held.has(j):
+						held.append(j)
+				out.route_nodes[String(nd["id"])] = held
+				break
+	return out
+
+
+static func _end_gap(p: Vector3, r: Road) -> float:
+	return minf(p.distance_to(r.pos[0]), p.distance_to(r.pos[r.pos.size() - 1]))

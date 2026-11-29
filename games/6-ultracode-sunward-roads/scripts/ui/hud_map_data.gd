@@ -16,6 +16,11 @@ const ROAD_STYLE := {
 	4: [4.0, 2.0, Color(0.86, 0.68, 0.5)],
 	5: [4.0, 2.0, Color(0.83, 0.78, 0.68)],
 	6: [4.0, 2.0, Color(0.95, 0.86, 0.64)],
+	7: [6.2, 4.0, Color(0.99, 0.93, 0.78)],   # Velmora avenue
+	8: [5.4, 3.3, Color(0.97, 0.96, 0.93)],
+	9: [4.2, 2.5, Color(0.9, 0.9, 0.9)],
+	10: [3.2, 1.8, Color(0.84, 0.84, 0.84)],
+	11: [4.2, 2.5, Color(0.9, 0.9, 0.9)],
 }
 
 static var _tex: Texture2D
@@ -72,10 +77,10 @@ static func road_chunks(step := DETAIL_STEP) -> Array:
 		for k in idx:
 			pts.append(Vector2(r.pos[k].x, r.pos[k].z))
 			if pts.size() >= CHUNK_POINTS:
-				(paved if r.cls <= 3 else unpaved).append(_chunk(r.cls, pts))
+				(paved if WorldLayout.is_paved(r.cls) else unpaved).append(_chunk(r.cls, pts))
 				pts = PackedVector2Array([pts[pts.size() - 1]])
 		if pts.size() >= 2:
-			(paved if r.cls <= 3 else unpaved).append(_chunk(r.cls, pts))
+			(paved if WorldLayout.is_paved(r.cls) else unpaved).append(_chunk(r.cls, pts))
 	# Highways last so they draw over the regional roads they cross.
 	paved.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["cls"]) > int(b["cls"]))
 	out.append_array(unpaved)
@@ -87,7 +92,7 @@ static func _chunk(cls: int, pts: PackedVector2Array) -> Dictionary:
 	var rect := Rect2(pts[0], Vector2.ZERO)
 	for p in pts:
 		rect = rect.expand(p)
-	return {"cls": cls, "paved": cls <= 3, "pts": pts, "rect": rect.grow(12.0)}
+	return {"cls": cls, "paved": WorldLayout.is_paved(cls), "pts": pts, "rect": rect.grow(12.0)}
 
 
 ## Draws the road network. xf maps world XZ to local pixels; view = visible world rect; width_scale

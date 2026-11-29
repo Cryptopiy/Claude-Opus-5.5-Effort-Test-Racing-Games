@@ -191,6 +191,28 @@ Use `scripts/world/prop_library.gd` (owned by the dressing implementer) to fetch
 - Activities ignore triggers and discoveries while `Game.benchmark_mode` is on.
 - Loading screen warms up render pipelines for the kit props and first-seen materials; F12 encodes/saves on a thread.
 
+## Graphics settings and QA (task 4)
+
+- New `Settings` keys (saved like the others; test runs never save): `aa_mode` 0..4 = Off / FXAA / SMAA / TAA /
+  TAA + SMAA (default 3 = TAA), `upscaler` 0..2 = Bilinear / FSR 1 / FSR 2 (default 1), `sharpness` 0..1 (FSR
+  sharpening, default 0.5). Together with `render_scale` and `quality` they are applied by
+  `Settings.apply_viewport(viewport)`; anything that creates its own full-screen viewport should call it too.
+  FSR 2 brings its own temporal AA, so `use_taa` is off with it (set before the scaling mode).
+- Front ends for these keys: pause menu (settings page), F2 debug menu ("Graphics" rows), environment panel (N, quality
+  row) and the console command `gfx [quality|aa|upscaler|scale|sharpness] [value]`. All of them only call
+  `Settings.set_value`, so they stay in sync.
+- `GraphicsQuality` (`scripts/env/graphics_quality.gd`) owns every expensive renderer feature per preset (shadows,
+  SSAO, SSIL from high, volumetric fog grid, SSR caps); SDFGI is off on every preset. Shaders read quality only
+  through the material parameters set by dressing / environment code, never from `Settings` directly.
+- `PbrLibrary` (`scripts/world/pbr_library.gd`): `albedo(set)`, `normal(set)`, `mean(set)`, `tile_m(set)` for the
+  procedural texture sets (docs/ASSET_CONVENTIONS.md).
+- QA: `--qa=matrix`, `--qa=gpuprof`, `--qa=gfxmenus` (`scripts/main/qa_gfx.gd`) and `--set=key=value` test-only
+  overrides; see DEVELOPMENT.md "Graphics (task 4)". `--qa=drive` takes `--start=<s>` and `--time=<hour>` and logs
+  every frame over 33 ms as `[qa] hitch ...` with its pipeline compilations and GPU / CPU time.
+- Vegetation shadows: a tree's full model never casts; `PropLibrary.shadow_proxy(name)` (a copy of `<name>_Low`
+  with private, registered materials) is instanced shadow-only over the same chunk range and `lod_range` band.
+  `Mats.own_copy(mat)` makes such a copy that still follows the global wind / wetness / snow parameters.
+
 ## Pedestrians (`Game.pedestrians`, `scripts/pedestrians/pedestrian_manager.gd`) — task 3
 
 - People have NO colliders or areas on any layer; cars can never hit them and nothing may add one. Danger is computed from
@@ -205,3 +227,24 @@ Use `scripts/world/prop_library.gd` (owned by the dressing implementer) to fetch
   roads; road colliders, surfaces and grip are untouched. Bicycles ride on STREET roads and short calm regional roads.
 - Rendering: one MultiMesh per look + one for bicycles, animation in the vertex shader; at most 44 animated people (<=70 m).
 - Test: `tools/tests/pedestrians_verify.tscn -- --part=walk|sit|bike|insure|all|places|shots|lineup [--speeds=30,80,160,350]`.
+
+## City (`Game.city`, `scripts/city/city.gd`) — task 5
+
+- `Game.city` is null without the open world. Fields: `signals: CitySignals`, `buildings: Node3D`, `nodes: Array`
+  (node dictionaries from `roads.json`: id, kind, centre, arms with road id / end / angle), `zebra_peds: Dictionary`.
+  `node(id) -> Dictionary`; `zebra_busy(node_id, arm) -> bool` (a pedestrian is on that zebra; traffic must not turn
+  into it).
+- Signals (`scripts/city/city_signals.gd`): `has(node)`, `flashing(node)` (night 23:30..05:30 on minor nodes),
+  `state(node, arm, movement)`, `time_left(node, arm, movement)`, `head_state(node, arm)`, `arrow_state(node, arm)`,
+  `ped_state(node, arm)`, `ped_time_left(node, arm)`. States RED / AMBER / GREEN / FLASH / OFF. Amber 3 s, all-red 1.5 s,
+  green wave on Crown Avenue (`c_ave*`, 50 km/h, 80 s cycle). `hold = {node_id: [arms]}` forces those arms green
+  and the others red (used by the Night Run race); `{}` restores the plans.
+- Traffic in the city: the lane graph has connectors inside every node; `node_control.gd` (owned by
+  `Game.traffic`) admits a vehicle at the stop line only on green / free priority, with the exit box clear, giving
+  way on roundabouts and to zebras. Stats gain `give_way_entries`, `bus_stops`, `bus_stops_missed`,
+  `bus_off_route`, `line_buses`, `city_parked`, `city_parked_near`. Long vehicles stay kinematic in the city;
+  kinematic cars within 190 m of the player always own a solid body.
+- Pedestrians in the city use the same signals (`ped_state`) at zebras, never get a collider and keep the task 3
+  contract. Night density x0.35.
+- City zones: `Game.world.current_zone` is "Velmora · <district>" inside the outline; `Game.world.region_at()` stays
+  "Verdant Vale". Teleport targets of kind "city".

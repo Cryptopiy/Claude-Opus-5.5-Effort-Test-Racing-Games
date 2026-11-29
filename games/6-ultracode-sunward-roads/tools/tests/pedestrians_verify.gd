@@ -1,11 +1,20 @@
 extends Node
 ## Pedestrian safety / behaviour checks in the real game:
 ##   Godot_console.exe --path . res://tools/tests/pedestrians_verify.tscn -- --part=walk|sit|bike|insure|shots|all [--speeds=30,80,160,350]
+##   City parts (task 5): --part=signals|crowd|plaza|crossing [--secs=90] (all of them also run in --part=all).
 ## A car is driven (velocity forced every physics tick) straight at a person on the expressway at several speeds;
 ## per run it checks: no impact signal, no damage, no credits change, the person ends up clear of the car's body,
 ## runs (reacts) before the car arrives, never teleports in view and goes back to its activity afterwards.
 ## "insure": the car is placed right on top of a person (still / moving) -> instant, harmless relocation.
 ## Prints "[ped] PASS|FAIL ..." and "failures: N" (exit code 1 on failure). Screenshots: qa_output/task3/.
+
+const CityLayout := preload("res://scripts/city/city_layout.gd")
+const CityRules := preload("res://scripts/city/city_rules.gd")
+const CitySignals := preload("res://scripts/city/city_signals.gd")
+const PK_CROSSING := 2   # CityWalks.PathKind
+const PK_PLAZA := 3
+## Player car parked inside Sunward Square, away from the streets and the zebras.
+const CITY_PARK := Vector2(-95.0, -115.0)
 
 const ROAD := "expressway"
 const S0 := 590.0
@@ -296,6 +305,14 @@ func _run() -> void:
 		await _places()
 	if part == "lineup":
 		await _lineup()
+	if part in ["signals", "all"]:
+		_signals_part()
+	if part in ["crowd", "all"]:
+		await _crowd_part()
+	if part in ["plaza", "all"]:
+		await _plaza_part()
+	if part in ["crossing", "all"]:
+		await _crossing_part()
 	log_line("failures: %d" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -391,3 +408,294 @@ func _places() -> void:
 		await _wait(1.0)
 		await _shot("places_kind%d" % kind)
 		car.visible = true
+
+
+# ----------------------------------------------------------------- city (task 5)
+
+func _city_shot(fname: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img != null and not img.is_empty():
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://qa_output/city/after"))
+		img.save_png("res://qa_output/city/after/peds_%s.png" % fname)
+		log_line("shot qa_output/city/after/peds_%s.png" % fname)
+
+
+## Puts the player car (held, hidden) at `at` with the crowd on, at `hour`, and lets the city fill up.
+func _city_start(at: Vector2, hour: float, traffic: float, settle: float) -> void:
+	hold = true
+	car.visible = false
+	Game.set_time_of_day(hour)
+	Game.set_traffic_density(traffic)
+	mgr.spawn_in_view = false
+	mgr.set_auto_spawn(true)
+	Game.set_pedestrian_density(1.0)
+	var y: float = Game.world.data.height_at(at.x, at.y)
+	main.teleport_to({"position": Vector3(at.x, y + 0.4, at.y), "forward": Vector3(0, 0, -1)})
+	await _wait(settle)
+
+
+func _count_near(c: Vector3, r: float) -> Dictionary:
+	var n := 0
+	var walk := 0
+	var plaza := 0
+	for p in mgr.get_peds():
+		if Vector2(p.pos.x - c.x, p.pos.z - c.z).length() < r:
+			n += 1
+			if p.kind <= 1:
+				walk += 1
+				if p.path != null and p.path.kind == PK_PLAZA:
+					plaza += 1
+	return {"n": n, "walk": walk, "plaza": plaza}
+
+
+## Placement checks on every person of the city: not inside a building or a solid prop, not on the carriageway
+## outside a crossing (unless running from a car), feet on the surface (ray down: not under the kerb, not in the air).
+func _placement(stats: Dictionary) -> void:
+	var walks: RefCounted = mgr.city_walks()
+	if walks == null:
+		return
+	var net: RoadNetwork = Game.world.data.network
+	var space := get_viewport().world_3d.direct_space_state
+	var outline := CityLayout.outline()
+	for p in mgr.get_peds():
+		if p.kind == 6 or not Geometry2D.is_point_in_polygon(Vector2(p.pos.x, p.pos.z), outline):
+			continue
+		var q := Vector2(p.pos.x, p.pos.z)
+		stats["checked"] = int(stats.get("checked", 0)) + 1
+		if walks.call("_in_building", q, -0.25):
+			stats["in_building"] = int(stats.get("in_building", 0)) + 1
+			stats["ex_building"] = str(p.pos)
+		for s: Array in walks.get("_solids"):
+			if q.distance_to(s[0]) < float(s[1]) - 0.6 - 0.15:
+				stats["in_solid"] = int(stats.get("in_solid", 0)) + 1
+				stats["ex_solid"] = str(p.pos)
+		var on_xing: bool = p.path != null and p.path.kind == PK_CROSSING
+		if p.state == 0 and not on_xing and net.edge_clearance(p.pos, 20.0) < -0.4:
+			stats["on_carriageway"] = int(stats.get("on_carriageway", 0)) + 1
+			stats["ex_road"] = "%s kind %d path %s" % [str(p.pos), p.kind, str(p.path.kind) if p.path != null else "-"]
+		if p.kind != 2 and p.state == 0:
+			var rq := PhysicsRayQueryParameters3D.create(p.pos + Vector3.UP * 0.6, p.pos + Vector3.DOWN * 3.0, 1)
+			var hit := space.intersect_ray(rq)
+			if not hit.is_empty():
+				var dy: float = p.pos.y - float((hit["position"] as Vector3).y)
+				stats["dy_max"] = maxf(float(stats.get("dy_max", 0.0)), absf(dy))
+				if dy < -0.1 or dy > 0.15:
+					stats["height_bad"] = int(stats.get("height_bad", 0)) + 1
+					var col: Object = hit.get("collider")
+					stats["ex_height"] = "%s dy %.2f kind %d path %s on %s" % [str(p.pos), dy, p.kind, ("%d %s %s" % [p.path.kind, p.path.road_id, p.path.area]) if p.path != null else "-",
+						str(col.get_parent().name) + "/" + str(col.name) if col is Node else "-"]
+					var bad: Dictionary = stats.get("bad_at", {})
+					bad[str(p.pos.snapped(Vector3.ONE))] = true
+					stats["bad_at"] = bad
+
+
+func _crowd_part() -> void:
+	await _city_start(CITY_PARK, 8.5, 0.0, 20.0)
+	var c := car.global_position
+	var day := _count_near(c, 120.0)
+	var ms := 0.0
+	var ns := 0
+	var peak := 0
+	for k in 20:
+		await _wait(0.5)
+		ms += float(mgr.get_stats().get("update_ms", 0.0))
+		ns += 1
+		peak = maxi(peak, int(_count_near(c, 120.0)["n"]))
+	ms /= float(ns)
+	log_line("crowd day 08:30: %d people within 120 m (%d walking, %d on the square), peak %d, stats %s" % [day["n"], day["walk"], day["plaza"], peak, str(mgr.get_stats())])
+	await _city_shot("crowd_day")
+	check(int(day["n"]) >= 80 and peak <= 200, "crowd: 80..200 people within 120 m at the morning rush (%d, peak %d)" % [day["n"], peak])
+	check(ms <= 1.2, "crowd: pedestrian update %.2f ms per frame (budget 1.2)" % ms)
+	var obj := 0
+	for ch in mgr.find_children("*", "CollisionObject3D", true, false):
+		obj += 1
+	check(obj == 0, "crowd: pedestrians have no colliders (%d collision objects under the manager)" % obj)
+	Game.set_time_of_day(23.0)
+	mgr.clear_all()
+	mgr.set("_burst", 3.0)
+	await _wait(20.0)
+	var night := _count_near(c, 120.0)
+	var ratio := float(night["n"]) / maxf(float(day["n"]), 1.0)
+	log_line("crowd night 23:00: %d people within 120 m (ratio %.2f), stats %s" % [night["n"], ratio, str(mgr.get_stats())])
+	await _city_shot("crowd_night")
+	check(ratio > 0.2 and ratio < 0.5, "crowd: night crowd about x0.35 of the day (%.2f)" % ratio)
+	Game.set_time_of_day(12.0)
+
+
+func _plaza_part() -> void:
+	await _city_start(CITY_PARK, 12.0, 0.0, 20.0)
+	var walks: RefCounted = mgr.city_walks()
+	var res := {}
+	for sq: Dictionary in CityLayout.SQUARES:
+		var poly := PackedVector2Array()
+		for v: Array in sq["poly"]:
+			poly.append(Vector2(v[0], v[1]))
+		var paths := 0
+		for pa in walks.get("paths"):
+			if pa.kind == PK_PLAZA and pa.area == String(sq["id"]):
+				paths += 1
+		var spots := 0
+		for sp: Dictionary in walks.get("spots"):
+			if Geometry2D.is_point_in_polygon(Vector2((sp["pos"] as Vector3).x, (sp["pos"] as Vector3).z), poly):
+				spots += 1
+		res[sq["id"]] = [paths, spots]
+		check(paths >= 2 and spots >= 4, "plaza %s: %d walk paths, %d places for people" % [sq["id"], paths, spots])
+	var poly0 := PackedVector2Array()
+	for v: Array in CityLayout.SQUARES[0]["poly"]:
+		poly0.append(Vector2(v[0], v[1]))
+	var on_sq := 0
+	var walking := 0
+	var sitting := 0
+	for k in 10:
+		await _wait(1.0)
+		var a := 0
+		var w := 0
+		var s := 0
+		for p in mgr.get_peds():
+			if Geometry2D.is_point_in_polygon(Vector2(p.pos.x, p.pos.z), poly0):
+				a += 1
+				if p.kind <= 1:
+					w += 1
+				elif p.kind == 2:
+					s += 1
+		on_sq = maxi(on_sq, a)
+		walking = maxi(walking, w)
+		sitting = maxi(sitting, s)
+	log_line("Sunward Square at noon: up to %d people (%d walking, %d sitting)" % [on_sq, walking, sitting])
+	var st := {}
+	_placement(st)
+	log_line("placement %s" % str(st))
+	check(on_sq >= 20 and walking >= 5 and sitting >= 3, "plaza: Sunward Square lived in (%d people, %d walking, %d sitting)" % [on_sq, walking, sitting])
+	check(int(st.get("in_solid", 0)) == 0 and int(st.get("in_building", 0)) == 0, "plaza: nobody inside a building or a solid prop (%s)" % str(st))
+	car.visible = false
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		var y: float = Game.world.data.height_at(-65.0, -87.5)
+		cam.global_position = Vector3(-30.0, y + 14.0, -40.0)
+		cam.look_at(Vector3(-65.0, y, -87.5), Vector3.UP)
+	await _city_shot("plaza")
+
+
+func _crossing_part() -> void:
+	await _city_start(CITY_PARK, 8.5, 1.0, 12.0)
+	var secs := float(_arg("secs", "90"))
+	var s0: Dictionary = mgr.get_stats()
+	var st := {}
+	var car_on_busy := 0
+	var min_gap := INF
+	var t := 0.0
+	while t < secs:
+		await _wait(0.25)
+		t += 0.25
+		var tm: Node = Game.traffic
+		for p in mgr.get_peds():
+			if p.xing != 2 or tm == null:
+				continue
+			for w: RefCounted in tm.vehicles:
+				var d: float = Vector2(w.position.x - p.pos.x, w.position.z - p.pos.z).length()
+				min_gap = minf(min_gap, d)
+				if d < 2.0:
+					car_on_busy += 1
+					log_line("car #%d %.1f m from a person on the zebra of %s arm %d" % [w.uid, d, p.zb_node, p.zb_arm])
+		if int(t * 4.0) % 8 == 0:
+			_placement(st)
+	var s1: Dictionary = mgr.get_stats()
+	var xings := int(s1.get("crossings", 0)) - int(s0.get("crossings", 0))
+	var bad := int(s1.get("crossings_against_signal", 0)) - int(s0.get("crossings_against_signal", 0))
+	var tstats: Dictionary = Game.traffic.get_stats() if Game.traffic != null else {}
+	log_line("crossing: %d crossings in %.0f s, %d against the signal, give-ups %d, closest car to a person on a zebra %.1f m, zebra waits of cars %s, placement %s" % [
+		xings, secs, bad, int(s1.get("crossing_giveups", 0)), min_gap, str(tstats.get("zebra_waits", "-")), str(st)])
+	await _city_shot("crossing")
+	check(xings >= 10, "crossing: people use the zebras (%d crossings in %.0f s)" % [xings, secs])
+	check(bad == 0, "crossing: nobody starts across on a red / flashing don't-walk (%d)" % bad)
+	check(car_on_busy == 0, "crossing: no car on a zebra in use (%d samples, closest %.1f m)" % [car_on_busy, min_gap])
+	check(int(st.get("on_carriageway", 0)) == 0, "crossing: nobody on the carriageway outside a crossing (%s)" % str(st.get("ex_road", "-")))
+	check(int(st.get("in_building", 0)) == 0 and int(st.get("in_solid", 0)) == 0, "crossing: nobody inside a building or prop (%s / %s)" % [str(st.get("ex_building", "-")), str(st.get("ex_solid", "-"))])
+	check(int(st.get("height_bad", 0)) == 0, "crossing: feet on the surface, not under the kerb or in the air (%d of %d checks, worst %.2f m, %s)" % [
+		int(st.get("height_bad", 0)), int(st.get("checked", 0)), float(st.get("dy_max", 0.0)), str(st.get("ex_height", "-"))])
+	Game.set_traffic_density(0.0)
+
+
+## Signal plans, statically over one cycle: no two crossing streams green at once, a bounded cycle in which every
+## movement gets green, crossings never walk while traffic leaves the crossed arm or drives straight into it;
+## turns into a walking crossing are counted as "with yielding" (the cars give way at the zebra).
+func _signals_part() -> void:
+	var city: Node = Game.city
+	if city == null or city.signals == null:
+		check(false, "signals: Game.city present")
+		return
+	var sig: CitySignals = city.signals
+	var nodes := 0
+	var hard := 0
+	var yielding := 0
+	var starved := 0
+	var long_cycle := 0
+	var ped_bad := 0
+	var no_walk := 0
+	for nid: String in sig.plans:
+		var pl: Dictionary = sig.plans[nid]
+		var nd: Dictionary = city.node(nid)
+		var arms: Array = nd["arms"]
+		nodes += 1
+		var cycle := float(pl["cycle"])
+		if cycle > 120.0:
+			long_cycle += 1
+		var am: Dictionary = pl["arm_moves"]
+		var seen := {}
+		var t := 0.0
+		while t < cycle:
+			var green: Array = []
+			for ai: int in am:
+				for mv in 3:
+					if int(am[ai]) & (1 << mv) == 0:
+						continue
+					var stt := sig._state_at(pl, ai, 1 << mv, t)
+					if stt == CitySignals.GREEN or stt == CitySignals.AMBER:
+						green.append([ai, mv])
+						seen["%d/%d" % [ai, mv]] = true
+			for i in green.size():
+				for k in range(i + 1, green.size()):
+					var a: Array = green[i]
+					var b: Array = green[k]
+					if int(a[0]) == int(b[0]):
+						continue
+					var opposite := CitySignals._dir(arms[int(a[0])]).dot(CitySignals._dir(arms[int(b[0])])) < -0.6
+					if not opposite:
+						hard += 1
+						if hard <= 5:
+							log_line("signals: %s t=%.1f arm %d mv %d green with arm %d mv %d" % [nid, t, a[0], a[1], b[0], b[1]])
+			for ai2 in arms.size():
+				var walk := false
+				for wnd: Array in (pl["ped"] as Dictionary).get(ai2, []):
+					var a2 := fposmod(t - float(wnd[0]), cycle)
+					if a2 < float(wnd[1]) + CitySignals.PED_CLEAR:
+						walk = true
+				if not walk:
+					continue
+				for g: Array in green:
+					if int(g[0]) == ai2:
+						ped_bad += 1   # traffic leaving over the crossing
+					elif CityRules.move(nd, int(g[0]), ai2) == int(g[1]):
+						if int(g[1]) == 1:
+							ped_bad += 1   # straight into the crossing
+						else:
+							yielding += 1
+			t += 0.5
+		for ai3: int in am:
+			for mv3 in 3:
+				if int(am[ai3]) & (1 << mv3) != 0 and not seen.has("%d/%d" % [ai3, mv3]):
+					starved += 1
+		var any_walk := false
+		for ai4 in arms.size():
+			if not ((pl["ped"] as Dictionary).get(ai4, []) as Array).is_empty():
+				any_walk = true
+		if not any_walk:
+			no_walk += 1
+	log_line("signals: %d signal nodes, conflicting greens %d, cycles > 120 s %d, movements never green %d, walk vs straight/leaving %d, turn greens over a walking crossing (with yielding) %d samples, nodes without any walk phase %d" % [
+		nodes, hard, long_cycle, starved, ped_bad, yielding, no_walk])
+	check(nodes > 0, "signals: plans present (%d)" % nodes)
+	check(hard == 0, "signals: never green for crossing streams at the same time (%d)" % hard)
+	check(long_cycle == 0 and starved == 0, "signals: bounded cycle, every movement gets green (%d long, %d starved)" % [long_cycle, starved])
+	check(ped_bad == 0, "signals: crossings never walk across leaving or straight-on traffic (%d)" % ped_bad)
+	check(no_walk == 0, "signals: every signal node has walk phases (%d without)" % no_walk)
