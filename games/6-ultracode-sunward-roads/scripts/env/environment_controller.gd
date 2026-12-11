@@ -84,6 +84,11 @@ var _clock: float = 0.0
 var _region_w := Color(1, 0, 0, 0)
 var _region_target := Color(1, 0, 0, 0)
 var _region_timer: float = 0.0
+## Murkholm Fen 0..1 around the camera (eased): damper, greener haze and a low fen mist layer. 0 elsewhere, so
+## nothing changes outside the zone.
+var _fen: float = 0.0
+var _fen_target: float = 0.0
+const FEN_TINT := Color(0.9, 0.98, 0.9)
 var _dust: float = 0.0
 var _tunnel := false
 ## Eye adaptation to a tunnel interior 0..1 (exposure, fog, lightning indoors).
@@ -510,8 +515,10 @@ func _update_region(delta: float, p: Vector3) -> void:
 			var c := w.data.region_weights_at(p.x, p.z)
 			var s := maxf(c.r + c.g + c.b + c.a, 0.001)
 			_region_target = Color(c.r / s, c.g / s, c.b / s, c.a / s)
+			_fen_target = 1.0 if w.rally != null and w.rally.inside(p.x, p.z) else 0.0
 	var k := clampf(delta * 0.6, 0.0, 1.0) if delta > 0.0 else 1.0
 	_region_w = _region_w.lerp(_region_target, k)
+	_fen = move_toward(_fen, _fen_target, delta * 0.25) if delta > 0.0 else _fen_target
 	var windy := smoothstep(0.3, 0.75, _cur.wind)
 	# Rain and wet ground wash the blown sand out completely (a sparse remainder reads as smudges).
 	_dust = _region_w.b * windy * (1.0 - smoothstep(0.05, 0.3, _cur.rain)) * (1.0 - smoothstep(0.15, 0.45, wetness))
@@ -580,6 +587,11 @@ func _update_wind(delta: float) -> void:
 	_cirrus_offset = (_cirrus_offset + wd.rotated(0.4) * 0.0007 * delta).posmod(1.0)
 
 
+## Murkholm Fen weight around the camera 0..1 (eased; the fen mist layer and haze use it).
+func fen_factor() -> float:
+	return _fen
+
+
 ## Height fog: a low layer hugging the terrain under the camera in fog weather (hills rise out of it),
 ## morning mist in the valleys, and a faint sea mist otherwise. Godot's height fog is distance independent,
 ## so the layer height eases after the camera instead of jumping.
@@ -593,6 +605,14 @@ func _update_fog_layer(delta: float, p: Vector3) -> void:
 	_fog_height = target if delta <= 0.0 or absf(target - _fog_height) > 60.0 else move_toward(_fog_height, target, delta * 6.0)
 	environment.fog_height = _fog_height
 	environment.fog_height_density = (low + mist * 0.018 + 0.006) * (1.0 - _tunnel_t)
+	if _fen > 0.0:
+		# The fen holds a low damp layer all day (thicker at dawn) a few metres over the ground. Height fog does not
+		# grow with distance (the car in front of the camera gets as much as the far bank), so the layer is thin and
+		# low: about a fifth of the light at dawn, a tenth by day; the distance fog carries the rest.
+		var fen_off := 1.0 - smoothstep(0.0, 0.004, low)
+		environment.fog_height = lerpf(_fog_height, _ground_y + lerpf(8.0, 12.0, mist), _fen * fen_off)
+		var fen_d := (0.009 + mist * 0.008) * (1.0 - _cur.wind * 0.6) * (1.0 - _tunnel_t)
+		environment.fog_height_density = lerpf(environment.fog_height_density, fen_d, _fen * fen_off)
 
 
 func _light_basis(dir_to_light: Vector3) -> Basis:
@@ -679,7 +699,9 @@ func _apply(_delta: float) -> void:
 	if vol_allowed != _vol_on:
 		_vol_on = vol_allowed
 		environment.volumetric_fog_enabled = vol_allowed
-	var fog_d := w.fog_density * _region_mix_f(REGION_FOG) + _dust * 0.0011
+	var fog_d := w.fog_density * _region_mix_f(REGION_FOG) * (1.0 + 0.35 * _fen) + _dust * 0.0011
+	if _fen > 0.0:
+		fog_col = haze.lerp(haze * FEN_TINT, _fen).lerp(TUNNEL_HAZE, _tunnel_t)
 	if not _vol_on:
 		fog_d += w.volumetric_density * 0.5
 	environment.fog_density = fog_d

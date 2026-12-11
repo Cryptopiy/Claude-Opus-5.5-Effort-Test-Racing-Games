@@ -19,6 +19,8 @@ const CAP_PER_LOOK := 24
 const SPAWN_MIN := 100.0
 const SPAWN_MAX := 230.0
 const DESPAWN := 290.0
+## AI cars (race rivals, police) further from the player than this are not checked against people: nobody lives there.
+const AI_CAR_RANGE := 350.0
 const ANIM_RANGE := 90.0
 const MAX_ANIMATED := 150
 ## Velmora (player inside CityLayout.outline()): a denser crowd kept close (docs/CITY_DESIGN.md 9): target
@@ -649,11 +651,10 @@ func _gather_cars() -> void:
 	var pc := Game.player_car
 	if pc != null and is_instance_valid(pc):
 		cars.append(pc)
-	var act: Node = Game.activities
-	if act != null and act.has_method("get_ai_cars"):
-		for c: CarController in act.get_ai_cars():
-			if is_instance_valid(c):
-				cars.append(c)
+	for c: CarController in Game.ai_cars():
+		# People live near the player: a car far away (a distant patrol) frightens nobody.
+		if is_instance_valid(c) and (cars.is_empty() or c.global_position.distance_squared_to(pc.global_position) < AI_CAR_RANGE * AI_CAR_RANGE):
+			cars.append(c)
 	for c in cars:
 		var v := Vector2(c.linear_velocity.x, c.linear_velocity.z)
 		var sp := v.length()
@@ -1383,8 +1384,36 @@ func _build_spots() -> void:
 						_add_spot(cc, yaw + PI + crng.randf_range(-0.3, 0.3), _stand_kind())
 	_build_quay_spots(crng)
 	_build_city_spots()
+	_build_rally_spots()
 	_spot_busy.resize(_spots.size())
 	print("[pedestrians] %d places for people (%d groups)" % [_spots.size(), _spot_groups.size()])
+
+
+## Murkholm Fen spectators (RallyBuilder.spectators): behind the tape at the jumps, round the rallycross, on
+## the stands and in the service park; they stand, film on their phones or talk in small groups, facing the road.
+func _build_rally_spots() -> void:
+	var rw: Variant = Game.world.get("rally") if Game.world != null else null
+	if rw == null or (rw as Node).get("builder") == null:
+		return
+	var n0 := _spots.size()
+	var talk_g := -1
+	var last := Vector3.INF
+	for sp: Dictionary in (rw as Node).get("builder").get("spectators"):
+		var pos: Vector3 = sp["pos"]
+		match String(sp["kind"]):
+			"talk":
+				# Consecutive talk places within 2 m form one group.
+				if talk_g < 0 or last.distance_to(pos) > 2.0:
+					talk_g = -1
+				talk_g = _add_spot(pos, float(sp["yaw"]), Kind.TALK, talk_g)
+			"phone":
+				_add_spot(pos, float(sp["yaw"]), Kind.PHONE)
+				talk_g = -1
+			_:
+				_add_spot(pos, float(sp["yaw"]), Kind.STAND)
+				talk_g = -1
+		last = pos
+	print("[pedestrians] %d rally spectator places" % (_spots.size() - n0))
 
 
 ## Places in Velmora found by CityWalks: benches, the fountain rim, bus shelters, kiosk queue, shop doors, and the

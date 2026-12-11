@@ -9,18 +9,21 @@ const DETAIL_STEP := 2
 const COARSE_STEP := 6
 ## Per road class: [casing width px, fill width px, fill colour] at "1.0" map scale.
 const ROAD_STYLE := {
-	0: [7.0, 4.6, Color(1.0, 0.78, 0.36)],
+	0: [7.0, 4.6, Color(0.98, 0.9, 0.7)],
 	1: [5.6, 3.4, Color(0.97, 0.96, 0.93)],
 	2: [5.6, 3.4, Color(0.97, 0.96, 0.93)],
 	3: [4.8, 2.8, Color(0.9, 0.9, 0.9)],
-	4: [4.0, 2.0, Color(0.86, 0.68, 0.5)],
+	4: [4.0, 2.0, Color(0.8, 0.7, 0.58)],
 	5: [4.0, 2.0, Color(0.83, 0.78, 0.68)],
-	6: [4.0, 2.0, Color(0.95, 0.86, 0.64)],
+	6: [4.0, 2.0, Color(0.92, 0.87, 0.74)],
 	7: [6.2, 4.0, Color(0.99, 0.93, 0.78)],   # Velmora avenue
 	8: [5.4, 3.3, Color(0.97, 0.96, 0.93)],
 	9: [4.2, 2.5, Color(0.9, 0.9, 0.9)],
 	10: [3.2, 1.8, Color(0.84, 0.84, 0.84)],
 	11: [4.2, 2.5, Color(0.9, 0.9, 0.9)],
+	12: [4.2, 2.4, Color(0.78, 0.6, 0.42)],   # Murkholm Fen stage road
+	13: [5.0, 3.0, Color(0.74, 0.56, 0.4)],    # rallycross
+	14: [3.4, 1.8, Color(0.72, 0.6, 0.46)],    # rally trails
 }
 
 static var _tex: Texture2D

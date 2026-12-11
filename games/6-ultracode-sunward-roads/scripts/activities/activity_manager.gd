@@ -18,6 +18,9 @@ const TYPES := {
 	&"jump": preload("res://scripts/activities/jump_zone.gd"),
 	&"race": preload("res://scripts/activities/road_race.gd"),
 	&"time_trial": preload("res://scripts/activities/time_trial.gd"),
+	# Murkholm Fen (task 7)
+	&"rally_stage": preload("res://scripts/rally/rally_stage.gd"),
+	&"rallycross": preload("res://scripts/rally/rally_cross.gd"),
 }
 const EVENTS_PATH := "res://data/events/events.json"
 const TRIGGER_LAYER := 8      # physics layer 4 "triggers"
@@ -37,6 +40,7 @@ var _last_pos := Vector3.ZERO
 var _have_last := false
 var _suppress := 0
 var _trigger_block := 0.0
+var _police_note := 0.0
 var _discover_t := 0.0
 var _flashes: Dictionary = {}
 ## A menu / map / console is open during a session: session physics (clock, zone timers, rivals) is paused.
@@ -121,6 +125,7 @@ func make_gate(act: RefCounted, index: int, s: float, style: StringName, banner:
 	var data: ActivityData = act.get("data")
 	var hw := road_half_width(road)
 	var root := GateBuilder.build(style, data.kind, hw, banner)
+	_gate_light = -1.0  # a new veil material picks up the light level next frame
 	root.name = "%s_%d" % [data.id, index]
 	_gates_root.add_child(root)
 	root.global_transform = gate_transform(road, s, facing)
@@ -188,6 +193,9 @@ func _apply_flash(root: Node3D, v: float) -> void:
 		(glow as GeometryInstance3D).set_instance_shader_parameter(&"glow", v)
 
 
+var _gate_light := -1.0
+
+
 func set_gate_dim(root: Node3D, v: float) -> void:
 	var cur: Variant = root.get_meta(&"curtain") if root.has_meta(&"curtain") else null
 	if cur is GeometryInstance3D:
@@ -195,6 +203,11 @@ func set_gate_dim(root: Node3D, v: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if Game.env != null:
+		var lv := snappedf(float(Game.env.call("get_light_level")), 0.02)
+		if lv != _gate_light:
+			_gate_light = lv
+			GateBuilder.update_light(lv)
 	if get_tree().paused:
 		var sets := _cruisers.duplicate()
 		var opp: Variant = session.get("opponents") if session != null else null
@@ -249,6 +262,12 @@ func respawn_override(_pos: Vector3) -> Dictionary:
 func award(credits: int) -> void:
 	if credits <= 0:
 		return
+	# An unpaid police fine takes its share of every reward (Game.police.withhold).
+	if Game.police != null and Game.police.has_method(&"withhold"):
+		var kept := int(Game.police.call(&"withhold", credits))
+		if kept < credits:
+			Game.notify("Debt", "%d cr withheld for unpaid fines" % (credits - kept), &"warning")
+		credits = kept
 	Game.credits += credits
 	Game.stats_changed.emit()
 
@@ -268,6 +287,14 @@ func _on_trigger(body: Node3D, act: RefCounted, index: int) -> void:
 		return
 	if Game.main == null or Game.main.is_loading or Game.photo_mode:
 		return
+	# No event starts while the police are after the player. Only a race or a time trial says so: a trap, a zone or
+	# a jump on the way of a chase is passed in silence.
+	var kind: StringName = (act.get("data") as ActivityData).kind
+	var staged := kind == &"race" or kind == &"time_trial"
+	if session == null and Game.police_refuses(&"event", _police_note > 0.0 or not staged):
+		if staged:
+			_police_note = 6.0
+		return
 	var car := body as CarController
 	var road: RoadNetwork.Road = act.get("road")
 	var data: ActivityData = act.get("data")
@@ -280,6 +307,7 @@ func _on_trigger(body: Node3D, act: RefCounted, index: int) -> void:
 
 func _physics_process(dt: float) -> void:
 	_trigger_block = maxf(_trigger_block - dt, 0.0)
+	_police_note = maxf(_police_note - dt, 0.0)
 	for i in range(_cruisers.size() - 1, -1, -1):
 		if not bool(_cruisers[i].call("cruise", dt)):
 			_cruisers.remove_at(i)

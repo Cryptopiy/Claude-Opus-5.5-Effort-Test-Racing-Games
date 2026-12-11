@@ -22,7 +22,7 @@ const MAX_ZOOM := 2.6
 const HOVER_PX := 18.0
 const PAN_SPEED := 900.0
 const POI_ORDER := ["hub", "city", "village", "hamlet", "farm", "diner", "gas", "landmark", "viewpoint", "castle", "harbour", "lighthouse", "road",
-	"speed_trap", "speed_zone", "drift", "jump", "race", "time_trial", "collectible"]
+	"service", "rallycross", "speed_trap", "speed_zone", "drift", "jump", "race", "time_trial", "collectible", "rally_stage"]
 
 var gps: Node
 ## Optional Callable(target_name: String) used for fast travel (ui_root adds a fade); falls back to Game.teleport.
@@ -230,7 +230,7 @@ func _build_sprites() -> void:
 	for m: Dictionary in _markers:
 		var sp := Marker.new()
 		var kind := String(m["kind"])
-		var r := 13.0 if kind == "hub" else (11.0 if bool(m.get("travel", false)) else 10.5)
+		var r := 12.0 if kind == "hub" else (10.0 if bool(m.get("travel", false)) else 9.5)
 		sp.setup(kind, String(m["name"]), r, m)
 		_markers_root.add_child(sp)
 		_sprites.append(sp)
@@ -517,13 +517,13 @@ func _draw_route() -> void:
 	var z := _drawn_zoom
 	var lxf := Transform2D(0.0, Vector2(z, z), 0.0, Vector2.ZERO)
 	var local := lxf * pts
-	var w := clampf(z * 14.0, 4.0, 9.0)
-	_route_node.draw_polyline(local, Color(0.05, 0.02, 0.06, 0.75), w + 4.0, true)
+	var w := clampf(z * 11.0, 3.5, 7.0)
+	_route_node.draw_polyline(local, Color(0.0, 0.0, 0.0, 0.5), w + 2.5, true)
 	_route_node.draw_polyline(local, Style.ROUTE, w, true)
 	var re: Vector3 = gps.road_end()
 	var dest: Vector3 = gps.destination
 	if re != Vector3.INF and dest != Vector3.INF:
-		_route_node.draw_dashed_line(lxf * Vector2(re.x, re.z), lxf * Vector2(dest.x, dest.z), Style.ROUTE, 3.0, 10.0, true, true)
+		_route_node.draw_dashed_line(lxf * Vector2(re.x, re.z), lxf * Vector2(dest.x, dest.z), Style.ROUTE, 2.0, 8.0, true, true)
 
 
 func _region_fade() -> float:
@@ -531,7 +531,12 @@ func _region_fade() -> float:
 
 
 func _region_font_size() -> int:
-	return int(clampf(30.0 * sqrt(_zoom / _fit), 28.0, 42.0))
+	return int(clampf(21.0 * sqrt(_zoom / _fit), 20.0, 30.0))
+
+
+## Width of a region name as drawn (also used by the layout tests).
+func _region_width(nm: String, fs: int) -> float:
+	return Style.text_width(nm, fs, 600, false, 5)
 
 
 ## Places each region name (baseline centre in _region_pos) at the free spot closest to its anchor,
@@ -554,7 +559,7 @@ func _layout_regions(icons: Array[Rect2]) -> Array[Rect2]:
 	for i in mini(_regions.size(), WorldLayout.REGIONS.size()):
 		var base := _to_screen(_regions[i])
 		var nm := String(WorldLayout.REGIONS[i]["name"]).to_upper()
-		var tw := Style.text_width(nm, fs, 700, false, 6)
+		var tw := _region_width(nm, fs)
 		var half_w := tw * 0.5 + 16.0
 		var reach := Rect2(base - Vector2(half_w * 1.6, fs * 4.0), Vector2(half_w * 3.2, fs * 8.0))
 		var near: Array[Rect2] = []
@@ -609,8 +614,7 @@ func _draw_regions() -> void:
 	for i in mini(_region_pos.size(), WorldLayout.REGIONS.size()):
 		var p := _region_pos[i]
 		var nm := String(WorldLayout.REGIONS[i]["name"]).to_upper()
-		var rc: Color = (WorldLayout.REGIONS[i]["color"] as Color).lightened(0.55)
-		Style.draw_text(_region_layer, nm, p + Vector2(-400, 0), fs, Color(rc, 0.92 * fade), HORIZONTAL_ALIGNMENT_CENTER, 800.0, 700, false, 6, 0.9)
+		Style.draw_text(_region_layer, nm, p + Vector2(-400, 0), fs, Style.fade(Style.TEXT, 0.8 * fade), HORIZONTAL_ALIGNMENT_CENTER, 800.0, 600, false, 5, 0.8)
 
 
 func _draw_dyn() -> void:
@@ -618,23 +622,23 @@ func _draw_dyn() -> void:
 	for sp in _sprites:
 		if sp.kind == "hub" and sp.visible:
 			var pulse := 0.5 + 0.5 * sin(_t * 3.0)
-			ci.draw_arc(sp.position, sp.radius * (1.5 + pulse * 0.35), 0.0, TAU, 32, Color(Style.ACCENT, 0.6 - pulse * 0.4), 2.0, true)
+			ci.draw_arc(sp.position, sp.radius * (1.5 + pulse * 0.25), 0.0, TAU, 32, Style.fade(Style.ACCENT, 0.5 - pulse * 0.3), 1.0, true)
 	if Game.waypoint != Vector3.INF:
-		Icons.draw_pin(ci, _to_screen(Vector2(Game.waypoint.x, Game.waypoint.z)), 12.0, Style.ROUTE)
+		Icons.draw_pin(ci, _to_screen(Vector2(Game.waypoint.x, Game.waypoint.z)), 11.0, Style.ROUTE)
 	var car := Game.player_car
 	if car != null and is_instance_valid(car):
 		var p3 := car.global_position
 		var f := -car.global_transform.basis.z
 		var p := _to_screen(Vector2(p3.x, p3.z))
 		var ph := fmod(_t * 0.9, 1.0)
-		ci.draw_arc(p, 12.0 + ph * 26.0, 0.0, TAU, 40, Color(1, 1, 1, (1.0 - ph) * 0.7), 2.0, true)
-		Icons.draw_player_arrow(ci, p, atan2(f.x, -f.z), 13.0)
+		ci.draw_arc(p, 12.0 + ph * 20.0, 0.0, TAU, 40, Color(1, 1, 1, (1.0 - ph) * 0.45), 1.0, true)
+		Icons.draw_player_arrow(ci, p, atan2(f.x, -f.z), 12.0)
 	if _crosshair:
 		var c := _area().get_center()
-		var wc := Color(1, 1, 1, 0.85)
-		ci.draw_arc(c, 16.0, 0.0, TAU, 32, wc, 2.0, true)
+		var wc := Color(1, 1, 1, 0.7)
+		ci.draw_arc(c, 14.0, 0.0, TAU, 32, wc, 1.0, true)
 		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			ci.draw_line(c + d * 10.0, c + d * 26.0, wc, 2.0)
+			ci.draw_line(c + d * 9.0, c + d * 22.0, wc, 1.0)
 	_draw_scale_bar(ci)
 	if not _hover.is_empty():
 		_draw_card(ci, _hover)
@@ -649,14 +653,14 @@ func _draw_scale_bar(ci: CanvasItem) -> void:
 			pick = v
 	var px := pick * _zoom
 	var o := Vector2(MARGIN, size.y - MARGIN)
-	var wc := Color(1, 1, 1, 0.9)
-	ci.draw_line(o, o + Vector2(px, 0), wc, 3.0)
-	ci.draw_line(o + Vector2(0, -8), o + Vector2(0, 2), wc, 2.0)
-	ci.draw_line(o + Vector2(px, -8), o + Vector2(px, 2), wc, 2.0)
-	Style.draw_text(ci, Style.distance_text(pick), o + Vector2(0, -14), 16, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 0, 0.6)
-	var n := Vector2(MARGIN + 14.0, MARGIN + 30.0)
-	ci.draw_colored_polygon(PackedVector2Array([n + Vector2(0, -22), n + Vector2(10, 8), n + Vector2(0, 2), n + Vector2(-10, 8)]), wc)
-	Style.draw_text(ci, "N", n + Vector2(-20, 32), 18, Style.ACCENT, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 700, false, 0, 0.0)
+	var wc := Color(1, 1, 1, 0.7)
+	ci.draw_line(o, o + Vector2(px, 0), wc, 1.0)
+	ci.draw_line(o + Vector2(0, -6), o + Vector2(0, 1), wc, 1.0)
+	ci.draw_line(o + Vector2(px, -6), o + Vector2(px, 1), wc, 1.0)
+	Style.draw_text(ci, Style.distance_text(pick), o + Vector2(0, -11), Style.SIZE_SMALL, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 0, 0.6)
+	var n := Vector2(MARGIN + 10.0, MARGIN + 22.0)
+	ci.draw_colored_polygon(PackedVector2Array([n + Vector2(0, -16), n + Vector2(7, 6), n + Vector2(0, 2), n + Vector2(-7, 6)]), wc)
+	Style.draw_text(ci, "N", n + Vector2(-20, 24), Style.SIZE_MICRO, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 700, false, 0, 0.6)
 
 
 func _draw_card(ci: CanvasItem, m: Dictionary) -> void:
@@ -673,23 +677,28 @@ func _draw_card(ci: CanvasItem, m: Dictionary) -> void:
 	if bool(m.get("travel", false)):
 		lines.append(["Enter / F", "Fast travel"])
 	var title := String(m["name"])
-	var w := maxf(maxf(Style.text_width(title, 24, 700), Style.text_width(sub, 16, 500)) + 40.0, 260.0)
-	var h := 76.0 + lines.size() * 26.0
+	var w := maxf(maxf(Style.text_width(title, Style.SIZE_TITLE, 600), Style.text_width(sub, Style.SIZE_SMALL, 500)) + 32.0, 220.0)
+	var h := 64.0 + lines.size() * 24.0
 	var pos := p + Vector2(24, -h * 0.5)
 	if pos.x + w > _area().end.x - 10.0:
 		pos.x = p.x - 24.0 - w
 	pos.y = clampf(pos.y, 10.0, size.y - h - 10.0)
-	var col := Icons.color_for(kind)
-	Style.draw_round_rect(ci, Rect2(pos, Vector2(w, h)), Color(0.035, 0.04, 0.07, 0.95), 14, 2, Color(col, 0.8))
-	Style.draw_text(ci, title, pos + Vector2(18, 34), 24, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 700, false, 0, 0.0)
-	Style.draw_text(ci, sub, pos + Vector2(18, 58), 16, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
-	var y := pos.y + 74.0
+	Style.draw_round_rect(ci, Rect2(pos, Vector2(w, h)), Style.BG_STRONG, 8, 1, Style.LINE)
+	Style.draw_text(ci, title, pos + Vector2(16, 28), Style.SIZE_TITLE, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 0, 0.0)
+	Style.draw_text(ci, sub, pos + Vector2(16, 48), Style.SIZE_SMALL, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
+	var y := pos.y + 62.0
 	for l: Array in lines:
-		var kw := Style.text_width(String(l[0]), 14, 700) + 14.0
-		Style.draw_round_rect(ci, Rect2(Vector2(pos.x + 18, y), Vector2(kw, 22)), Color(0.93, 0.93, 0.95, 0.9), 6)
-		Style.draw_text(ci, String(l[0]), Vector2(pos.x + 18, y + 16), 14, Style.INK, HORIZONTAL_ALIGNMENT_CENTER, kw, 700, false, 0, 0.0)
-		Style.draw_text(ci, String(l[1]), Vector2(pos.x + 28 + kw, y + 17), 16, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 0, 0.0)
-		y += 26.0
+		var kw := _draw_key(ci, Vector2(pos.x + 16, y), String(l[0]))
+		Style.draw_text(ci, String(l[1]), Vector2(pos.x + 26 + kw, y + 15), Style.SIZE_SMALL, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
+		y += 24.0
+
+
+## Outlined key cap with its text; returns the cap width.
+func _draw_key(ci: CanvasItem, at: Vector2, text: String) -> float:
+	var kw := Style.text_width(text, Style.SIZE_MICRO, 600) + 12.0
+	Style.draw_round_rect(ci, Rect2(at, Vector2(kw, 20)), Color(1, 1, 1, 0.05), 5, 1, Color(1, 1, 1, 0.34))
+	Style.draw_text(ci, text, at + Vector2(0, 14), Style.SIZE_MICRO, Style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, kw, 600, false, 0, 0.0)
+	return kw
 
 
 func _draw_legend() -> void:
@@ -699,15 +708,15 @@ func _draw_legend() -> void:
 	ci.draw_line(r.position, r.position + Vector2(0, r.size.y), Color(1, 1, 1, 0.08), 1.0)
 	var x := r.position.x + 28.0
 	var y := 64.0
-	Style.draw_text(ci, "SUNWARD ROADS", Vector2(x, y), 15, Style.ACCENT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 700, false, 4, 0.0)
-	Style.draw_text(ci, "World Map", Vector2(x, y + 40), 36, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 700, false, 0, 0.0)
-	ci.draw_polyline_colors(PackedVector2Array([Vector2(x, y + 56), Vector2(x + 140, y + 56)]), PackedColorArray([Style.ACCENT, Style.ACCENT_2]), 3.0, true)
+	Style.draw_text(ci, "SUNWARD ROADS", Vector2(x, y), Style.SIZE_MICRO, Style.TEXT_FAINT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 3, 0.0)
+	Style.draw_text(ci, "World Map", Vector2(x, y + 36), Style.SIZE_VALUE, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 0, 0.0)
+	ci.draw_line(Vector2(x, y + 56), Vector2(r.end.x - 28.0, y + 56), Style.LINE, 1.0)
 	y += 96.0
 	for reg: Dictionary in WorldLayout.REGIONS:
 		var rc: Color = reg["color"]
-		ci.draw_circle(Vector2(x + 7, y - 6), 7.0, rc.lightened(0.2), true, -1.0, true)
-		Style.draw_text(ci, String(reg["name"]), Vector2(x + 24, y), 17, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 0, 0.0)
-		y += 27.0
+		ci.draw_circle(Vector2(x + 7, y - 5), 4.5, rc.lightened(0.2), true, -1.0, true)
+		Style.draw_text(ci, String(reg["name"]), Vector2(x + 24, y), Style.SIZE_BODY, Style.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
+		y += 26.0
 	y += 14.0
 	var kinds := {}
 	for m: Dictionary in _markers:
@@ -715,31 +724,29 @@ func _draw_legend() -> void:
 	for k: String in POI_ORDER:
 		if not kinds.has(k) or (k == "hamlet" and kinds.has("village")):
 			continue
-		Icons.draw_badge(ci, k, Vector2(x + 10, y - 6), 10.0)
-		Style.draw_text(ci, Icons.name_for(k) if k != "village" else "Village / hamlet", Vector2(x + 30, y), 16, Style.TEXT_DIM,
+		Icons.draw_badge(ci, k, Vector2(x + 9, y - 5), 9.0)
+		Style.draw_text(ci, Icons.name_for(k) if k != "village" else "Village / hamlet", Vector2(x + 30, y), Style.SIZE_SMALL, Style.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
-		y += 26.0
-	ci.draw_line(Vector2(x, y - 6), Vector2(x + 22, y - 6), Style.ROUTE, 5.0)
-	Style.draw_text(ci, "GPS route", Vector2(x + 30, y), 16, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
-	y += 26.0
-	Icons.draw_pin(ci, Vector2(x + 10, y + 2), 7.0, Style.ROUTE)
-	Style.draw_text(ci, "Waypoint", Vector2(x + 30, y), 16, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
-	y += 26.0
-	Icons.draw_player_arrow(ci, Vector2(x + 10, y - 6), 0.0, 8.0)
-	Style.draw_text(ci, "You", Vector2(x + 30, y), 16, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
+		y += 25.0
+	ci.draw_line(Vector2(x, y - 5), Vector2(x + 20, y - 5), Style.ROUTE, 3.0)
+	Style.draw_text(ci, "GPS route", Vector2(x + 30, y), Style.SIZE_SMALL, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
+	y += 25.0
+	Icons.draw_pin(ci, Vector2(x + 9, y + 2), 6.5, Style.ROUTE)
+	Style.draw_text(ci, "Waypoint", Vector2(x + 30, y), Style.SIZE_SMALL, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
+	y += 25.0
+	Icons.draw_player_arrow(ci, Vector2(x + 9, y - 5), 0.0, 7.5)
+	Style.draw_text(ci, "You", Vector2(x + 30, y), Style.SIZE_SMALL, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
 	var by := size.y - 214.0
 	var help := [["LMB / Space", "Set waypoint"], ["RMB / Del", "Clear waypoint"], ["Wheel / Q E", "Zoom"], ["Drag / WASD", "Pan"],
 		["Enter / F", "Fast travel"], ["M / Esc", "Close"]]
 	for hl: Array in help:
-		var kw := Style.text_width(String(hl[0]), 13, 700) + 12.0
-		Style.draw_round_rect(ci, Rect2(Vector2(x, by), Vector2(kw, 21)), Color(0.93, 0.93, 0.95, 0.88), 5)
-		Style.draw_text(ci, String(hl[0]), Vector2(x, by + 15), 13, Style.INK, HORIZONTAL_ALIGNMENT_CENTER, kw, 700, false, 0, 0.0)
-		Style.draw_text(ci, String(hl[1]), Vector2(x + kw + 10, by + 16), 15, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
+		var kw := _draw_key(ci, Vector2(x, by), String(hl[0]))
+		Style.draw_text(ci, String(hl[1]), Vector2(x + kw + 10, by + 15), Style.SIZE_SMALL, Style.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 500, false, 0, 0.0)
 		by += 27.0
 
 
 func _draw_route_label() -> void:
 	if _route_text == "":
 		return
-	Style.draw_text(_route_label, "ROUTE  %s" % _route_text, Vector2(size.x - LEGEND_W + 28.0, size.y - 238.0), 18, Style.ROUTE,
-		HORIZONTAL_ALIGNMENT_LEFT, -1.0, 700, false, 2, 0.0)
+	Style.draw_text(_route_label, "ROUTE  %s" % _route_text, Vector2(size.x - LEGEND_W + 28.0, size.y - 238.0), Style.SIZE_BODY, Style.ROUTE,
+		HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 2, 0.0)

@@ -57,6 +57,14 @@ func _wait(s: float) -> void:
 	await get_tree().create_timer(s, true, false, true).timeout
 
 
+## Waits `s` seconds of game time (sum of the process steps).
+func _wait_game(s: float) -> void:
+	var t := 0.0
+	while t < s:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+
+
 func _settle() -> void:
 	var w := Game.world as World
 	var t0 := Time.get_ticks_msec()
@@ -221,6 +229,15 @@ func _banner_visible() -> bool:
 	return (b as Control).is_visible_in_tree() and (b as Control).modulate.a > 0.5
 
 
+## What is left of the banner (for the log).
+func _banner_state() -> String:
+	var b: Variant = Game.hud.get("_banner")
+	if b == null or not is_instance_valid(b):
+		return "freed"
+	var c := b as Control
+	return "alpha %.2f, in tree %s, queued for deletion %s, time scale %.2f, paused %s" % [c.modulate.a, str(c.is_visible_in_tree()), str(c.is_queued_for_deletion()), Engine.time_scale, str(get_tree().paused)]
+
+
 func _menu_toast_text(m: Node) -> String:
 	for c in m.get_children():
 		if c is PanelContainer:
@@ -252,11 +269,17 @@ func _part_hidden() -> void:
 	await _wait(0.3)
 	check(not (ui.get("hud_root") as Control).visible, "F3 hides the HUD")
 	var p := await _f12_and_wait(ui)
+	var shown_ms := Time.get_ticks_msec()
 	await _wait(0.4)
+	var stall_ms := Time.get_ticks_msec()
 	await _shot("a_hud_hidden_after_f12")
+	stall_ms = Time.get_ticks_msec() - stall_ms
 	check(p != "" and _banner_visible() and _shot_toasts() == 0, "HUD hidden: F12 shows the confirmation banner at once (banner %s, toasts queued in the hidden HUD %d)" % [str(_banner_visible()), _shot_toasts()])
-	await _wait(3.4)
-	check(not _banner_visible(), "the banner goes away again after about 3 s")
+	# 3.4 s of game time, the clock the banner fades on (it lives 3.0 s). A 3.4 s SceneTreeTimer started after the
+	# synchronous PNG save in _shot() ran out while the banner was still fading when the PC was busy.
+	await _wait_game(3.4)
+	log_line("banner %s after %d ms real (synchronous test shot took %d ms)" % [_banner_state(), Time.get_ticks_msec() - shown_ms, stall_ms])
+	check(not _banner_visible(), "the banner goes away again after about 3 s (%s)" % _banner_state())
 	await key(KEY_F3)
 	await _wait(0.6)
 	await _shot("b_hud_back")

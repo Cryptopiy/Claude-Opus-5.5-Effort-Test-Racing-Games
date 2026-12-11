@@ -207,6 +207,11 @@ func set_wetness(w: float) -> void:
 		m.set_shader_parameter("wetness", w)
 
 
+func set_dirt_color(c: Color) -> void:
+	for m in paint_mats:
+		m.set_shader_parameter("dirt_color", c)
+
+
 func set_dirt(d: float) -> void:
 	for m in paint_mats:
 		m.set_shader_parameter("dirt_amount", d)

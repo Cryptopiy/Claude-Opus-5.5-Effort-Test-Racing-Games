@@ -73,6 +73,9 @@ func can_open() -> bool:
 func open_menu() -> void:
 	if is_open or not is_inside_tree():
 		return
+	# A police chase closes the garage (Game.police_refuses tells the player why).
+	if menu_id == &"garage" and Game.police_refuses(&"garage"):
+		return
 	var inherit_pause := false
 	for n: Node in get_tree().get_nodes_in_group(GROUP):
 		if n != self and bool(n.get("is_open")):

@@ -26,7 +26,7 @@ func _init() -> void:
 func _build() -> void:
 	# A compact side panel, not a full-screen menu: clicks and mouse look outside it keep working.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var panel := Style.panel(Color(0.045, 0.055, 0.09, 0.94), 16, 18.0, 1, Color(1, 1, 1, 0.1))
+	var panel := Style.panel(Color(0.045, 0.05, 0.065, 0.9), 10, 18.0, 1, Style.LINE)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 	panel.custom_minimum_size = Vector2(440, 0)
@@ -43,11 +43,11 @@ func _build() -> void:
 
 	var head := Style.hbox(12)
 	var tv := Style.vbox(2)
-	tv.add_child(Style.title("Environment", 30))
+	tv.add_child(Style.title("Environment", 24))
 	tv.add_child(Style.accent_bar(120, 4))
 	head.add_child(tv)
 	head.add_child(Style.expander())
-	_time_label = Style.label("12:00", 34, Style.GOLD, 700)
+	_time_label = Style.label("12:00", 28, Style.TEXT, 600)
 	_time_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_time_label)
 	v.add_child(head)
@@ -110,12 +110,7 @@ func _build() -> void:
 
 func _caps_row(text: String) -> Control:
 	var h := Style.hbox(8)
-	var bar := ColorRect.new()
-	bar.color = Style.ACCENT
-	bar.custom_minimum_size = Vector2(3, 16)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(bar)
-	h.add_child(Style.caps(text, 15, Style.TEXT_DIM))
+	h.add_child(Style.caps(text, 15, Style.TEXT_FAINT))
 	h.add_child(Style.expander())
 	return h
 

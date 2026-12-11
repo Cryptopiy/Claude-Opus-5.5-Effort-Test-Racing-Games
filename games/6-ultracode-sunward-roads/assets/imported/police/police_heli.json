@@ -1,0 +1,325 @@
+{
+  "id": "police_heli",
+  "name": "Warden Skyeye",
+  "class": "light police patrol helicopter (single engine, skid gear)",
+  "source_blend": "Opus55ForzaUltracodeEffort.blend",
+  "collection": "Police/Police_police_heli",
+  "coordinate_system": "Godot: x right, y up, z = -BlenderY (nose toward -z); metres; origin = centre of the cabin floor",
+  "length_fuselage": 10.18,
+  "length_overall": 11.3272,
+  "width_fuselage": 1.74,
+  "width_skids": 2.29,
+  "width_stabiliser": 2.036,
+  "height": 3.54,
+  "skid_bottom_y": -0.865,
+  "top_y": 2.675,
+  "rotor_main": {
+    "node": "Rotor_Main",
+    "position": [
+      0.0,
+      2.24,
+      0.25
+    ],
+    "radius": 5.2,
+    "diameter": 10.4,
+    "blades": 4,
+    "chord": 0.29,
+    "spin_axis_local_godot": [
+      0.0,
+      1.0,
+      0.0
+    ]
+  },
+  "rotor_tail": {
+    "node": "Rotor_Tail",
+    "position": [
+      -0.21,
+      1.62,
+      7.42
+    ],
+    "radius": 0.8,
+    "blades": 2,
+    "spin_axis_local_godot": [
+      1.0,
+      0.0,
+      0.0
+    ]
+  },
+  "searchlight": {
+    "node": "Searchlight",
+    "pivot": [
+      0.0,
+      -0.485,
+      -1.45
+    ],
+    "lens": [
+      0.0,
+      -0.5645,
+      -1.5772
+    ],
+    "rest_direction": [
+      0.0,
+      -0.5299,
+      -0.848
+    ],
+    "lens_radius": 0.131,
+    "lens_material": "SearchlightLens"
+  },
+  "sockets": {
+    "Socket_Searchlight": [
+      0.0,
+      -0.5645,
+      -1.5772
+    ],
+    "Socket_Tail": [
+      0.0,
+      1.36,
+      7.725
+    ]
+  },
+  "nav_lights": [
+    {
+      "material": "NavRed",
+      "position": [
+        -1.03,
+        1.15,
+        5.62
+      ],
+      "where": "stabiliser tip"
+    },
+    {
+      "material": "NavRed",
+      "position": [
+        -0.8356,
+        0.58,
+        1.15
+      ],
+      "where": "cabin side"
+    },
+    {
+      "material": "NavGreen",
+      "position": [
+        1.03,
+        1.15,
+        5.62
+      ],
+      "where": "stabiliser tip"
+    },
+    {
+      "material": "NavGreen",
+      "position": [
+        0.8356,
+        0.58,
+        1.15
+      ],
+      "where": "cabin side"
+    },
+    {
+      "material": "NavRed",
+      "position": [
+        0.0,
+        2.635,
+        7.54
+      ],
+      "where": "beacon on the fin"
+    },
+    {
+      "material": "NavWhite",
+      "position": [
+        0.0,
+        1.36,
+        7.665
+      ],
+      "where": "tail light"
+    },
+    {
+      "material": "NavWhite",
+      "position": [
+        0.0,
+        -0.234,
+        1.35
+      ],
+      "where": "belly strobe"
+    }
+  ],
+  "body_aabb": {
+    "min": [
+      -1.018,
+      -0.2825,
+      -2.4
+    ],
+    "max": [
+      1.018,
+      2.62,
+      7.78
+    ]
+  },
+  "aabb": {
+    "min": [
+      -3.7972,
+      -0.865,
+      -3.5472
+    ],
+    "max": [
+      3.7972,
+      2.675,
+      7.78
+    ]
+  },
+  "tris": {
+    "Body": 10142,
+    "Glass": 706,
+    "Skids": 936,
+    "Rotor_Main": 250,
+    "Rotor_Tail": 84,
+    "Lights_Nav": 700,
+    "Searchlight": 566,
+    "total": 13384
+  },
+  "materials": [
+    "Glass_police_heli",
+    "Interior_police_heli",
+    "LiveryAmber_police_heli",
+    "LiveryNavy_police_heli",
+    "LiveryWhite_police_heli",
+    "NavGreen_police_heli",
+    "NavRed_police_heli",
+    "NavWhite_police_heli",
+    "Paint_police_heli",
+    "RotorHub_police_heli",
+    "Rotor_police_heli",
+    "SearchlightLens_police_heli",
+    "Trim_police_heli"
+  ],
+  "default_paint": {
+    "hex": "#E8E8E6",
+    "linear_rgb": [
+      0.807,
+      0.807,
+      0.79
+    ],
+    "finish": "gloss"
+  },
+  "police": {
+    "force": "Sunward Road Wardens",
+    "unit": "01",
+    "role": "air support",
+    "livery": "Paint (code-paintable, default white) upper body, boom and stabiliser; LiveryNavy belly sweeping up behind the cabin, fin, end plates and lettering; LiveryAmber band, fin cap and blade tips; LiveryWhite belly number and emblem road line",
+    "lettering": "ROAD WARDENS on both sides of the tail boom; unit number on the belly (read from below, nose away from the viewer) and on both sides of the engine cowling",
+    "object_materials": {
+      "Body": [
+        "Interior",
+        "LiveryAmber",
+        "LiveryNavy",
+        "LiveryWhite",
+        "Paint",
+        "RotorHub",
+        "Trim"
+      ],
+      "Glass": [
+        "Glass"
+      ],
+      "Skids": [
+        "Trim"
+      ],
+      "Rotor_Main": [
+        "LiveryAmber",
+        "Rotor",
+        "RotorHub"
+      ],
+      "Rotor_Tail": [
+        "LiveryAmber",
+        "Rotor",
+        "RotorHub"
+      ],
+      "Lights_Nav": [
+        "NavGreen",
+        "NavRed",
+        "NavWhite"
+      ],
+      "Searchlight": [
+        "SearchlightLens",
+        "Trim"
+      ]
+    }
+  },
+  "glb": {
+    "path": "res://assets/imported/police/police_heli.glb",
+    "bytes": 477632,
+    "nodes": [
+      "Body",
+      "Glass",
+      "Lights_Nav",
+      "Rotor_Main",
+      "Rotor_Tail",
+      "Searchlight",
+      "Skids",
+      "Socket_Searchlight",
+      "Socket_Tail",
+      "police_heli"
+    ],
+    "materials": [
+      "Glass_police_heli",
+      "Interior_police_heli",
+      "LiveryAmber_police_heli",
+      "LiveryNavy_police_heli",
+      "LiveryWhite_police_heli",
+      "NavGreen_police_heli",
+      "NavRed_police_heli",
+      "NavWhite_police_heli",
+      "Paint_police_heli",
+      "RotorHub_police_heli",
+      "Rotor_police_heli",
+      "SearchlightLens_police_heli",
+      "Trim_police_heli"
+    ],
+    "tris": 13384,
+    "node_translations": {
+      "Body": [
+        0,
+        0,
+        0
+      ],
+      "Glass": [
+        0,
+        0,
+        0
+      ],
+      "Lights_Nav": [
+        0,
+        0,
+        0
+      ],
+      "Rotor_Main": [
+        0,
+        2.24,
+        0.25
+      ],
+      "Rotor_Tail": [
+        -0.21,
+        1.62,
+        7.42
+      ],
+      "Searchlight": [
+        0,
+        -0.485,
+        -1.45
+      ],
+      "Skids": [
+        0,
+        0,
+        0
+      ],
+      "Socket_Searchlight": [
+        0,
+        -0.5645,
+        -1.5772
+      ],
+      "Socket_Tail": [
+        0,
+        1.36,
+        7.725
+      ]
+    }
+  }
+}

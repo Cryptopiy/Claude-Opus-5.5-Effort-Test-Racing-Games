@@ -25,6 +25,9 @@ const REVERSE_FADE := 4.0
 
 ## Callable(world_pos: Vector3) -> SurfaceData used when a wheel hits the terrain. Set by the world.
 static var terrain_surface_lookup: Callable = Callable()
+## Callable(x: float, z: float) -> float: water level there or -INF (streams, fords, lakes). Set by the world; the
+## water drag below only acts while a wheel touches ground under the water.
+static var water_lookup: Callable = Callable()
 ## 0..1 global wetness (rain). Set by the weather controller.
 static var wetness: float = 0.0
 
@@ -58,6 +61,8 @@ class Wheel:
 	var slip_long: float = 0.0
 	var slip_angle: float = 0.0
 	var skid: float = 0.0
+	## Water over this wheel's contact this step (m), 0 when dry (fords, pools; effects only).
+	var water: float = 0.0
 	var drive_torque: float = 0.0
 	var brake_force: float = 0.0
 	var long_force: float = 0.0
@@ -99,6 +104,10 @@ var lateral_g: float = 0.0
 var longitudinal_g: float = 0.0
 var wheels_on_ground: int = 0
 var air_time: float = 0.0
+## Deepest water over a wheel contact this step (m), 0 when dry.
+var water_depth: float = 0.0
+var _water_level: float = -INF
+var _water_poll: int = 0
 var damage: float = 0.0
 var grip_multiplier: float = 1.0
 var power_multiplier: float = 1.0
@@ -248,6 +257,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_update_gear_logic(dt)
 	_update_steering(dt, lat_speed)
 
+	_water_poll -= 1
+	if _water_poll <= 0:
+		_water_poll = 6
+		_water_level = float(water_lookup.call(xf.origin.x, xf.origin.z)) if water_lookup.is_valid() else -INF
 	var space := state.get_space_state()
 	# ---------------- suspension pass
 	wheels_on_ground = 0
@@ -420,6 +433,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 			if not w.contact and _is_driven(w) and w.brake_force <= 1.0:
 				w.omega = w_drive
 
+	# ---------------- water (fords, splashes): drag on each wheel standing in water, by its depth
+	water_depth = 0.0
+	for w in wheels:
+		w.water = 0.0
+	if _water_level > -INF:
+		_apply_water_drag(state, lin)
+
 	# ---------------- aero
 	var v2 := forward_speed * forward_speed
 	if speed_ms > 0.5:
@@ -445,6 +465,25 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 ## Paved surfaces switch to their wet presentation surface (HUD name, no smoke, lighter marks) once the road
 ## looks wet; grip is unaffected by the switch (it scales with the wheel's wetness on both).
+## Water resistance: each wheel in water brakes the car by depth * (0.03 v^2 + 0.6 v), capped at 7 m/s^2 for the
+## whole car, applied at the wheel (a wheel on one side in the water pulls the car round).
+func _apply_water_drag(state: PhysicsDirectBodyState3D, lin: Vector3) -> void:
+	var hv := Vector3(lin.x, 0.0, lin.z)
+	var v := hv.length()
+	for w in wheels:
+		if not w.contact:
+			continue
+		var d := clampf(_water_level - w.point.y, 0.0, 0.7)
+		if d <= 0.0:
+			continue
+		water_depth = maxf(water_depth, d)
+		w.water = d
+		if v < 0.2:
+			continue
+		var a := minf(d * (0.03 * v * v + 0.6 * v), 7.0)
+		state.apply_force(-hv / v * a * mass / float(wheels.size()), w.point - state.transform.origin)
+
+
 func _surface_from_hit(hit: Dictionary, wet: float) -> SurfaceData:
 	var col: Object = hit.get("collider")
 	var s: SurfaceData = null

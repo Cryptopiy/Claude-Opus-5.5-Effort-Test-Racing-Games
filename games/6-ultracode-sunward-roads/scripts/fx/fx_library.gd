@@ -131,6 +131,12 @@ static func soft_material(kind: StringName) -> ShaderMaterial:
 			p.merge({"density": 0.8, "softness": 0.8, "billow": 0.3, "noise_scale": 1.2, "backlight_amount": 0.6, "self_light": 0.1, "near_fade": 3.0, "bulge": 0.35}, true)
 		&"exhaust":
 			p.merge({"density": 0.8, "softness": 0.3, "billow": 0.7, "noise_scale": 1.5, "backlight_amount": 0.3, "near_fade": 0.8}, true)
+		&"splash":
+			# no self light: constant emission made the spray glow grey at night (exposure raised); sun, sky and
+			# the car lamps light it
+			p.merge({"density": 1.35, "softness": 0.5, "billow": 0.45, "noise_scale": 2.4, "backlight_amount": 0.6, "self_light": 0.0, "near_fade": 1.5, "bulge": 0.5}, true)
+		&"mud":
+			p.merge({"density": 2.0, "softness": 0.25, "billow": 0.2, "noise_scale": 3.2, "backlight_amount": 0.1, "self_light": 0.0, "near_fade": 0.8, "bulge": 0.9}, true)
 	for k: String in p:
 		m.set_shader_parameter(k, p[k])
 	_cache[key] = m
@@ -219,6 +225,45 @@ static func spray_process() -> ParticleProcessMaterial:
 	pm.lifetime_randomness = 0.3
 	pm.turbulence_enabled = false
 	_cache[&"spray_proc"] = pm
+	return pm
+
+
+## Ford / pool splash: heavy sheets of water thrown up and out from a wheel in the water, falling back fast
+## (murky fen water; scaled by depth and speed in car_effects.gd).
+static func splash_process() -> ParticleProcessMaterial:
+	if _cache.has(&"splash_proc"):
+		return _cache[&"splash_proc"]
+	var pm := _base_puff(Vector3(0, 1.0, 0.7), 38.0, Vector2(3.0, 7.5), 0.45, -9.0, Vector2(0.4, 0.9))
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.25, 0.05, 0.2)
+	pm.scale_min = 0.35
+	pm.scale_max = 0.75
+	pm.scale_curve = curve_tex([Vector2(0, 0.6), Vector2(0.25, 1.6), Vector2(1, 2.6)], 3.0)
+	pm.alpha_curve = curve_tex([Vector2(0, 0), Vector2(0.08, 1), Vector2(0.55, 0.75), Vector2(1, 0)])
+	pm.color = Color(0.78, 0.76, 0.68, 0.55)
+	pm.lifetime_randomness = 0.35
+	pm.turbulence_enabled = false
+	_cache[&"splash_proc"] = pm
+	return pm
+
+
+## Mud clods flung off a spinning / rolling tyre on soft ground: small dark lumps on a ballistic arc.
+static func clod_process() -> ParticleProcessMaterial:
+	if _cache.has(&"clod_proc"):
+		return _cache[&"clod_proc"]
+	var pm := _base_puff(Vector3(0, 0.75, 1.0), 22.0, Vector2(2.5, 7.0), 0.35, -9.8, Vector2(0.1, 0.3))
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.12, 0.04, 0.08)
+	pm.scale_min = 0.05
+	pm.scale_max = 0.14
+	pm.scale_curve = curve_tex([Vector2(0, 1), Vector2(1, 0.8)], 1.0)
+	pm.alpha_curve = curve_tex([Vector2(0, 1), Vector2(0.85, 1), Vector2(1, 0)])
+	pm.color = Color(0.17, 0.12, 0.07, 1.0)
+	pm.lifetime_randomness = 0.3
+	pm.turbulence_enabled = false
+	pm.angular_velocity_min = -200.0
+	pm.angular_velocity_max = 200.0
+	_cache[&"clod_proc"] = pm
 	return pm
 
 

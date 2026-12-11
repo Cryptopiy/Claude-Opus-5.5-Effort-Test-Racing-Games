@@ -5,12 +5,19 @@ extends Node
 ## every rock / cactus standing >= HULL_MIN_H gets a hull collider with its visible transform (s7/s8/s15),
 ## nothing but reeds stands in water (s10), no tree trunk or bush grows inside a rock mesh (s12), bushes
 ## sit on slopes (s13). Also reports worker build time per chunk. Prints RULES_OK / RULES_FAIL.
+## Murkholm Fen (where fen_dressing.gd owns the ground) has its own rules: the forest stands closer to the rally
+## roads (FEN_TREE_CLEAR, FEN_SMALL_CLEAR: fen_dressing.gd TREE_ROAD / PLANT_ROAD less the 4 m road map error),
+## lily pads float on the pools and drowned snags stand in them; nothing else may stand in the water, the fen
+## streams and pools included (RallyGen.water_level).
 
 const Rules := preload("res://scripts/world/dressing_rules.gd")
+const Fen := preload("res://scripts/rally/fen_dressing.gd")
 const PropLibrary := preload("res://scripts/world/prop_library.gd")
 
 const TREE_CLEAR := 9.0
 const SMALL_CLEAR := 2.5
+const FEN_TREE_CLEAR := Fen.TREE_ROAD - 1.5
+const FEN_SMALL_CLEAR := Fen.PLANT_ROAD - 1.0
 const BUSH_FLOAT := 0.6
 const HULL_MIN_H := 0.55
 const HULL_STRIDE := 13
@@ -111,18 +118,25 @@ func _ready() -> void:
 				if not near.is_empty() and absf((near["position"] as Vector3).y - p.y) < 6.0:
 					edge = float(near["distance"]) - (near["road"] as RoadNetwork.Road).width * 0.5
 				var h := data.height_at(p.x, p.z)
+				var fen := Fen.replaces(ctx.fen, p.x, p.z)
+				var wl := _water_at(p.x, p.z, h)
 				var problem := ""
-				if layer == "tree" and edge < TREE_CLEAR:
+				if layer == "tree" and edge < (FEN_TREE_CLEAR if fen else TREE_CLEAR):
 					problem = "tree_near_road"
-				elif layer != "tree" and edge < SMALL_CLEAR:
+				elif layer != "tree" and edge < (FEN_SMALL_CLEAR if fen else SMALL_CLEAR):
 					problem = "prop_on_road"
+				elif fen and nm == "Lily_Pads":
+					if absf(p.y - wl) > 0.1:
+						problem = "lily_off_water"
+				elif fen and nm == "Tree_Snag" and p.y < wl:
+					pass
 				elif p.y > h + 0.15:
 					problem = "floating"
 				elif p.y < h - 2.5:
 					problem = "sunken"
 				elif layer != "reed" and h < 0.3:
 					problem = "in_sea"
-				elif layer != "reed" and p.y + (0.05 if layer == "tree" else 0.0) < _water_at(p.x, p.z, h) - 0.25:
+				elif layer != "reed" and p.y + (0.05 if layer == "tree" else 0.0) < wl - 0.25:
 					problem = "submerged"
 				if problem != "":
 					_flag(viol, examples, problem, "%s %s at (%.0f, %.1f, %.0f) edge=%.1f h=%.1f" % [problem, gk, p.x, p.y, p.z, edge, h])
@@ -220,6 +234,8 @@ func _water_at(x: float, z: float, h: float) -> float:
 	var q := data.gen.river_query(Vector2(x, z))
 	if q.x < 13.0:
 		lvl = maxf(lvl, q.y)
+	if data.gen.rally != null:
+		lvl = maxf(lvl, data.gen.rally.water_level(x, z))
 	return lvl
 
 

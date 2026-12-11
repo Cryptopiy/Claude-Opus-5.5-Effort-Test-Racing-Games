@@ -25,6 +25,8 @@ var _far_task: int = -1
 var _far_result: Dictionary = {}
 var _teleports: Array = []
 var extra_physics_points: Array[Vector3] = []
+## Murkholm Fen (rally zone): water, places and zone queries (scripts/rally/rally_world.gd).
+var rally: RallyWorld
 
 
 func build() -> bool:
@@ -53,10 +55,23 @@ func build() -> bool:
 	roads.name = "Roads"
 	add_child(roads)
 	roads.setup(data, noise_detail, noise_large)
+	if data.rally_mask != null:
+		# Murkholm Fen mask on the terrain and the road surfaces (texel centres on the 2 m bake grid).
+		var fen_tex := ImageTexture.create_from_image(data.rally_mask)
+		var fen_rect := Vector4(data.rally_box.position.x - 1.0, data.rally_box.position.y - 1.0, data.rally_mask.get_width() * 2.0, data.rally_mask.get_height() * 2.0)
+		for fm: ShaderMaterial in [terrain_mat, roads.road_mat]:
+			fm.set_shader_parameter("rally_mask_tex", fen_tex)
+			fm.set_shader_parameter("rally_rect", fen_rect)
 	_build_water()
+	if not OS.get_cmdline_user_args().has("--qa-no-rally"):
+		rally = RallyWorld.new()
+		rally.name = "Rally"
+		add_child(rally)
+		rally.setup(self, water_mat)
 	_build_boundary()
 	_far_task = WorkerThreadPool.add_task(_build_far_terrain, false, "far_terrain")
 	CarController.terrain_surface_lookup = surface_at
+	CarController.water_lookup = water_level_at
 	_build_teleports()
 	return true
 
@@ -397,6 +412,9 @@ func ground_at(x: float, z: float, from_y := 2000.0) -> float:
 
 
 func surface_at(pos: Vector3) -> SurfaceData:
+	var rs := data.rally_surface_at(pos.x, pos.z)
+	if rs >= 0:
+		return Surfaces.from_map_index(RallyWorld.soften(rs, pos.x, pos.z, CarController.wetness))
 	return Surfaces.from_map_index(data.surface_index_at(pos.x, pos.z))
 
 
@@ -417,6 +435,8 @@ func zone_at(pos: Vector3) -> String:
 	if Geometry2D.is_point_in_polygon(p, _city_outline):
 		var d := CityLayout.district_at(p)
 		return "%s · %s" % [CityLayout.NAME, String(d.get("name", "City Centre"))] if not d.is_empty() else CityLayout.NAME
+	if rally != null and rally.inside(pos.x, pos.z):
+		return RallyLayout.NAME
 	return region_at(pos)
 
 
@@ -430,6 +450,8 @@ func water_level_at(x: float, z: float) -> float:
 	var q := data.gen.river_query(Vector2(x, z))
 	if q.x < 13.0:
 		lvl = maxf(lvl, q.y)
+	if data.rally_box.has_point(Vector2(x, z)):
+		lvl = maxf(lvl, data.gen.rally.water_level(x, z))
 	return lvl
 
 
@@ -483,6 +505,19 @@ func _build_teleports() -> void:
 		cp.y = data.height_at(cp.x, cp.z)
 		var crp := nearest_road_point(cp, true)
 		_teleports.append({"name": ct["name"], "kind": "city", "position": crp["position"], "forward": crp["forward"], "region": region_at(cp)})
+	# Murkholm Fen (rally zone): the service park, the rallycross, the sawmill, the Wend ford and the ridge.
+	for rt: Array in RallyLayout.TELEPORTS:
+		var rp2 := Vector3(float(rt[1]), 0.0, float(rt[2]))
+		rp2.y = data.height_at(rp2.x, rp2.z)
+		var rrp := nearest_road_point(rp2)
+		_teleports.append({"name": rt[0], "kind": String(rt[3]) if rt.size() > 3 else "rally", "position": rrp["position"], "forward": rrp["forward"], "region": region_at(rp2)})
+	# Stage starts: on the stage road 140 m before the recorded start (the start arch is planned near it), facing along.
+	for st: Dictionary in (data.meta.get("rally", {}) as Dictionary).get("stages", []):
+		var sr := data.network.get_road(String(st["road"]))
+		if sr != null:
+			var ss := float(st["s0"]) - 140.0
+			_teleports.append({"name": "%s Start" % st["name"], "kind": "rally_stage", "position": sr.surface_point(ss, 0.0),
+				"forward": sr.flat_tangent_at(ss), "region": region_at(sr.point_at(ss))})
 	for reg: Dictionary in WorldLayout.REGIONS:
 		for t: Dictionary in _teleports:
 			if t["region"] == reg["name"] and t["kind"] != "road":

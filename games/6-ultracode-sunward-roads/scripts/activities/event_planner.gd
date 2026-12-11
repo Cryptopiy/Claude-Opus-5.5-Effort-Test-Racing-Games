@@ -117,6 +117,41 @@ const FLAGS := [
 	{"id": "flag_hale_street", "title": "Hale Street Allotments", "at": [330, -140], "city": true},
 ]
 
+## Murkholm Fen (task 7), planned after every list above so no existing event moves. The stages are the s-ranges
+## RallyGen recorded (meta.rally.stages) with liaison gaps between them; the rallycross runs RallyLayout.RALLYCROSS
+## laps; the jumps take the crest kickers RallyGen built; the flags hide around the fen's landmarks.
+## RALLY_STAGES: [start trim, finish trim] (m) inside the recorded range, rivals (0 = solo timed stage).
+const RALLY_STAGES := {
+	"ss1_alderwatch": {"title": "SS1 Alderwatch", "trim": [-40.0, 15.0], "opponents": 0},
+	"ss2_crowtop": {"title": "SS2 Crowtop Ridge", "trim": [30.0, 15.0], "opponents": 0},
+	"ss3_sedgewallow": {"title": "SS3 Sedgewallow", "trim": [30.0, 0.0], "opponents": 3},
+}
+## Stage split points (fractions of the stage).
+const RALLY_SPLITS: Array[float] = [0.34, 0.67]
+## Stage medal times from the reference time (gravel and mud: less lateral grip, lower top speed than the road races).
+const RALLY_LAT := 5.2
+const RALLY_VMAX := 150.0 / 3.6
+const RALLY_JUMPS := [
+	{"id": "rj_crowtop_crest", "title": "Crowtop Crest", "road": "mire_loop", "at": [-1268, -872]},
+	{"id": "rj_rooks_leap", "title": "Rook's Leap", "road": "mire_loop", "at": [-934, -1004]},
+	{"id": "rj_ditch_hop", "title": "Ditch Hop", "road": "mire_loop", "at": [-1030, -88]},
+]
+const RALLY_DRIFT := {"id": "rd_peatbowl_slide", "title": "Peatbowl Mud Slide", "road": "mire_cross", "from": 150.0, "length": 330.0}
+const RALLY_FLAGS := [
+	{"id": "flag_rally_service", "title": "Murkholm Service Park", "at": [-1300, 30]},
+	{"id": "flag_rally_sawmill", "title": "Old Hollin Sawmill", "at": [-1020, -690]},
+	{"id": "flag_rally_inkpool", "title": "Inkpool Shore", "at": [-985, -215]},
+	{"id": "flag_rally_reedmere", "title": "Reedmere Reeds", "at": [-1230, -150]},
+	{"id": "flag_rally_slackwater", "title": "Slackwater Landing", "at": [-880, -330]},
+	{"id": "flag_rally_frog_hollow", "title": "Frog Hollow", "at": [-1150, -190]},
+	{"id": "flag_rally_crowtop", "title": "Crowtop Ridge Cairn", "at": [-1180, -1040]},
+	{"id": "flag_rally_tarnbeck", "title": "Tarnbeck Ravine", "at": [-1080, -800]},
+	{"id": "flag_rally_ferryman", "title": "Ferryman's Ford", "at": [-800, -470]},
+	{"id": "flag_rally_peatbowl", "title": "Peatbowl Grandstand", "at": [-1500, -40]},
+	{"id": "flag_rally_mossrill", "title": "Mossrill Footbridge", "at": [-1170, -310]},
+	{"id": "flag_rally_alderwatch", "title": "Alderwatch Ridge", "at": [-1450, -220]},
+]
+
 var net: RoadNetwork
 var wd: WorldData
 var log_lines: PackedStringArray = []
@@ -158,7 +193,110 @@ func plan(world_data: WorldData) -> Dictionary:
 		_add(events, _zone(it, &"drift"))
 	for it: Dictionary in FLAGS:
 		_add(events, _flag(it))
+	_plan_rally(events)
 	return {"version": VERSION, "signature": signature(net), "events": events}
+
+
+# ------------------------------------------------------------------ Murkholm Fen (rally)
+
+func _plan_rally(events: Array) -> void:
+	var rmeta: Dictionary = wd.meta.get("rally", {})
+	if rmeta.is_empty():
+		return
+	for st: Dictionary in rmeta.get("stages", []):
+		var spec: Dictionary = RALLY_STAGES.get(st["id"], {})
+		if not spec.is_empty():
+			_add(events, _rally_stage(st, spec))
+	_add(events, _rallycross())
+	for it: Dictionary in RALLY_JUMPS:
+		_add(events, _jump(it))
+	_add(events, _rally_drift())
+	for it: Dictionary in RALLY_FLAGS:
+		_add(events, _flag(it))
+
+
+## A timed special stage: start arch, hidden split gates, finish arch (cumulative arclengths on the loop).
+func _rally_stage(st: Dictionary, spec: Dictionary) -> Dictionary:
+	var r := net.get_road(st["road"])
+	if r == null:
+		return {}
+	var trim: Array = spec["trim"]
+	var s0 := float(st["s0"]) + float(trim[0])
+	var s1 := float(st["s1"]) - float(trim[1])
+	# The start searches backwards (a longer stage), the finish forwards: both keep the stage at least as long.
+	var sa := _find_clear_dir(r, s0, -1.0, 120.0)
+	var sb := _find_clear_dir(r, s1, 1.0, 120.0)
+	if is_nan(sa) or is_nan(sb):
+		_log("skip %s: no clear start / finish" % st["id"])
+		return {}
+	if r.loop and sa < 0.0:
+		sa += r.length
+	if r.loop and sb < sa:
+		sb += r.length
+	var gates: Array = [sa]
+	for fr: float in RALLY_SPLITS:
+		var sp := _find_clear(r, sa + (sb - sa) * fr, 60.0, true)
+		if not is_nan(sp):
+			gates.append(sp + r.length if r.loop and sp < sa else sp)
+	gates.append(sb)
+	_use(r, sa)
+	_use(r, sb)
+	var t := _ref_time(r, sa, sb, RALLY_LAT, RALLY_VMAX, true)
+	var th := [snappedf(t * 1.45, 0.5), snappedf(t * 1.25, 0.5), snappedf(t * 1.1, 0.5)]
+	_log("%-20s %-12s s=%7.1f..%7.1f (%5.0f m) %d gates  ref %.1f s  medals %s" % [st["id"], r.id, sa, sb, sb - sa, gates.size(), t, str(th)])
+	return _event({"id": st["id"], "title": spec["title"]}, &"rally_stage", r, gates, 1, th,
+		{"opponents": int(spec["opponents"]), "laps": 1, "stage": st["id"]})
+
+
+## Peatbowl Rallycross: RallyLayout.RALLYCROSS laps of mire_cross; gates = start + 2 checkpoints per lap, the start
+## arch closes every lap (cumulative arclengths), 3 rivals.
+func _rallycross() -> Dictionary:
+	var rx: Dictionary = RallyLayout.RALLYCROSS
+	var r := net.get_road(rx["road"])
+	if r == null or not r.loop:
+		return {}
+	var sa := _find_clear(r, _project(r, rx["start"]), 60.0, true)
+	if is_nan(sa):
+		_log("skip %s: no clear start" % rx["id"])
+		return {}
+	var laps: int = rx["laps"]
+	var per_lap: Array = [0.0]
+	for fr: float in [0.34, 0.68]:
+		var cp := _find_clear(r, sa + r.length * fr, 40.0, true)
+		if not is_nan(cp):
+			per_lap.append(fposmod(cp - sa, r.length))
+	var gates: Array = []
+	for lap in laps:
+		for off: float in per_lap:
+			gates.append(sa + lap * r.length + off)
+	gates.append(sa + laps * r.length)
+	_use(r, sa)
+	var t := _ref_time(r, sa, sa + r.length, RALLY_LAT + 0.6, RALLY_VMAX, false) * laps
+	var th := [snappedf(t * 1.4, 0.5), snappedf(t * 1.22, 0.5), snappedf(t * 1.1, 0.5)]
+	_log("%-20s %-12s s=%7.1f  %d laps x %.0f m  %d gates  ref %.1f s  medals %s" % [rx["id"], r.id, sa, laps, r.length, gates.size(), t, str(th)])
+	return _event({"id": rx["id"], "title": rx["name"]}, &"rallycross", r, gates, 1, th,
+		{"opponents": 3, "laps": laps, "per_lap": per_lap.size()})
+
+
+## The mud drift zone in the Peatbowl (both directions score, like every drift zone).
+func _rally_drift() -> Dictionary:
+	var rx: Dictionary = RallyLayout.RALLYCROSS
+	var r := net.get_road(RALLY_DRIFT["road"])
+	if r == null:
+		return {}
+	var base := _project(r, rx["start"])
+	var sa := _find_clear(r, fposmod(base + float(RALLY_DRIFT["from"]), r.length), 40.0, true)
+	if is_nan(sa):
+		return {}
+	var sb := _find_clear(r, sa + float(RALLY_DRIFT["length"]), 40.0, true)
+	if is_nan(sb):
+		return {}
+	if sb < sa:
+		sb += r.length
+	var zl := sb - sa
+	var th := [_snap(zl * 30.0, 500.0), _snap(zl * 75.0, 500.0), _snap(zl * 130.0, 500.0)]
+	_log("%-20s %-12s s=%7.1f..%7.1f (%4.0f m)  thresholds %s" % [RALLY_DRIFT["id"], r.id, sa, sb, zl, str(th)])
+	return _event(RALLY_DRIFT, &"drift", r, [sa, sb], 0, th)
 
 
 func _add(events: Array, ev: Dictionary) -> void:
@@ -335,6 +473,16 @@ func _find_clear(r: RoadNetwork.Road, target: float, radius: float, ignore_used 
 		for s: float in [target + k, target - k]:
 			if not _blocked(r, s, ignore_used):
 				return s
+		k += r.ds
+	return NAN
+
+
+## First clear arclength from target stepping one way (dir +1 / -1) within dist, ignoring other events; NAN if none.
+func _find_clear_dir(r: RoadNetwork.Road, target: float, dir: float, dist: float) -> float:
+	var k := 0.0
+	while k <= dist:
+		if not _blocked(r, target + dir * k, true):
+			return target + dir * k
 		k += r.ds
 	return NAN
 

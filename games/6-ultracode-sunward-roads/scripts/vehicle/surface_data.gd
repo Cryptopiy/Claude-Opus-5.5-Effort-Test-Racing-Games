@@ -31,6 +31,8 @@ extends Resource
 @export var audio_kind: int = 0
 ## Skid mark colour (alpha 0 = no marks).
 @export var skid_color: Color = Color(0.05, 0.05, 0.05, 0.6)
+## Soft ground: 0..1 strength of the lasting ruts wheels press into it (scripts/rally/rally_ruts.gd), 0 = none.
+@export var rut: float = 0.0
 
 
 func grip_for(offroad_tires: float, wetness: float) -> float:

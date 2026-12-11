@@ -13,6 +13,7 @@ const SURFACE_KIND := {&"asphalt": 0, &"dirt": 1, &"gravel": 2, &"sand": 3, &"co
 const PbrLibrary := preload("res://scripts/world/pbr_library.gd")
 const CityRoads := preload("res://scripts/city/city_road_builder.gd")
 const CityRules := preload("res://scripts/city/city_rules.gd")
+const RallyBridges := preload("res://scripts/rally/rally_bridges.gd")
 const Mats := preload("res://scripts/world/dressing_materials.gd")
 
 var data: WorldData
@@ -150,6 +151,11 @@ func _commit(item: Dictionary) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = 900.0
 			mi.visibility_range_end_margin = 60.0
+		"timber":
+			mi.visibility_range_end = 800.0
+			mi.visibility_range_end_margin = 60.0
+	if item.has("material"):
+		mi.material_override = item["material"]
 	add_child(mi)
 	if item.has("faces"):
 		var body := StaticBody3D.new()
@@ -157,7 +163,10 @@ func _commit(item: Dictionary) -> void:
 		# wheel that ends up over a barrier after an impact cannot "stand" on it and lift the car over.
 		body.collision_layer = BARRIER_LAYER if item.get("barrier", false) else 1
 		body.collision_mask = 0
-		body.set_meta(&"surface", item.get("surface", &"asphalt"))
+		if item.get("rally", false):
+			body.set_meta(&"terrain", true)   # rally road: the wheels read the zone surface map (fords, mud, decks)
+		else:
+			body.set_meta(&"surface", item.get("surface", &"asphalt"))
 		body.set_meta(&"road", item.get("road_id", ""))
 		if item.get("covered", false):
 			body.set_meta(&"covered", true)   # under a tunnel tube: stays dry in rain
@@ -275,6 +284,11 @@ func _build_road(ri: int) -> void:
 				skip[i] = 1
 			if d < pe + 8.0 or (d < 160.0 and _dist_to_road(parent, int(jd["index"]), r.pos[i]) < pe + hw + 2.0):
 				lower[i] = 0.035
+	if WorldLayout.is_rally(r.cls):
+		# Timber bridge spans: the deck is built by RallyBridges, not the road surface.
+		for i in n:
+			if r.flags[i] & 32:
+				skip[i] = 1
 	var gain := _verge_gain(r, n)
 	if r.city:
 		gain.fill(0.0)   # kerbs, no dusty verge
@@ -449,6 +463,8 @@ func _build_piece(r: RoadNetwork.Road, s0: int, s1: int, cols: Array, skip: Pack
 	var item := {"kind": "road", "arrays": arrays, "origin": origin, "faces": faces, "surface": surf, "road_id": r.id,
 		"width": r.width, "shoulder": r.shoulder, "lanes": r.lanes, "marking": r.marking,
 		"surface_kind": SURFACE_KIND.get(surf, 0), "covered": covered}
+	if WorldLayout.is_rally(r.cls):
+		item["rally"] = true
 	if r.city:
 		item["city_a"] = Vector4(r.median, r.park, r.length, float(CityRules.end_flags(data.network.nodes, r.id, r.oneway, r.j_start, r.j_end)))
 	_push(item)
@@ -565,7 +581,10 @@ func _build_furniture(r: RoadNetwork.Road) -> void:
 			var j := i0
 			while j < n and (r.flags[j] & bit):
 				j += 1
-			if bit == 1:
+			if bit == 1 and (fl & 32):
+				RallyBridges.build(self, data, r, i0, j - 1)
+				stats["bridge_m"] += (j - i0) * r.ds
+			elif bit == 1:
 				# Parapets stop at junction mouths (split the bridge into runs outside keep-out zones).
 				var a0 := maxi(i0 - 4, 0)
 				var b0 := mini(j + 3, n - 1)
@@ -589,7 +608,7 @@ func _build_furniture(r: RoadNetwork.Road) -> void:
 	if paved and r.cls != WorldLayout.RoadClass.STREET and not r.city:
 		_build_posts_and_signs(r, e)
 	# ---- drainage culverts through embankments ----
-	if r.cls != WorldLayout.RoadClass.STREET and not r.city:
+	if r.cls != WorldLayout.RoadClass.STREET and not r.city and not WorldLayout.is_rally(r.cls):
 		_build_culverts(r, e, keep)
 
 

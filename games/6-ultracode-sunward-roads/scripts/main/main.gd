@@ -8,6 +8,7 @@ const CITY_SCRIPT := "res://scripts/city/city.gd"
 const TRAFFIC_SCRIPT := "res://scripts/traffic/traffic_manager.gd"
 const PEDESTRIANS_SCRIPT := "res://scripts/pedestrians/pedestrian_manager.gd"
 const ACTIVITIES_SCRIPT := "res://scripts/activities/activity_manager.gd"
+const POLICE_SCRIPT := "res://scripts/police/police_manager.gd"
 const UI_SCRIPT := "res://scripts/ui/ui_root.gd"
 const AUDIO_SCRIPT := "res://scripts/audio/car_audio.gd"
 const EFFECTS_SCRIPT := "res://scripts/vehicle/car_effects.gd"
@@ -31,6 +32,8 @@ var _water_timer: float = 0.0
 ## Loading-screen render-pipeline warm-up (see _start_pipeline_warmup).
 var _warmup: SubViewport
 var _warmup_frames: int = 0
+## Loading-screen reflection atlas warm-up (see _start_pipeline_warmup).
+var _atlas_probe: ReflectionProbe
 
 
 func _ready() -> void:
@@ -55,6 +58,8 @@ func _ready() -> void:
 	_add_optional(TRAFFIC_SCRIPT, "Traffic", self, func(n: Node) -> void: Game.traffic = n)
 	_add_optional(PEDESTRIANS_SCRIPT, "Pedestrians", self, func(n: Node) -> void: Game.pedestrians = n)
 	_add_optional(ACTIVITIES_SCRIPT, "Activities", self, func(n: Node) -> void: Game.activities = n)
+	if world is World:
+		_add_optional(POLICE_SCRIPT, "Police", self, func(n: Node) -> void: Game.police = n)
 	_add_optional(UI_SCRIPT, "UI", self, func(n: Node) -> void: Game.hud = n)
 	_add_optional(AMBIENT_SCRIPT, "AmbientAudio", self)
 	var saved: Dictionary = SaveGame.pending
@@ -182,6 +187,19 @@ func _start_pipeline_warmup() -> void:
 	box.position = Vector3(0.0, 0.0, -4.0)
 	_warmup.add_child(box)
 	add_child(_warmup)
+	# The main world allocates its reflection atlas (about 0.5 GB of video memory) the first time a probe of its own
+	# is in view: a 50-60 ms frame when a tunnel probe first entered the frustum on the open road (seen on the
+	# Murkholm Fen stage beside the Ring). A tiny probe in front of the camera makes that allocation behind the
+	# loading screen; it is removed when loading ends and the atlas stays.
+	_atlas_probe = ReflectionProbe.new()
+	_atlas_probe.name = "AtlasWarmup"
+	_atlas_probe.size = Vector3(0.5, 0.5, 0.5)
+	_atlas_probe.max_distance = 1.0
+	_atlas_probe.interior = true
+	_atlas_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	_atlas_probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	_atlas_probe.top_level = true
+	add_child(_atlas_probe)
 
 
 func _process(delta: float) -> void:
@@ -198,8 +216,14 @@ func _process(delta: float) -> void:
 				_warmup.queue_free()
 				_warmup = null
 			ready = false
+		var cam := get_viewport().get_camera_3d()
+		if _atlas_probe != null and cam != null:
+			_atlas_probe.global_position = cam.global_position - cam.global_basis.z * 2.0
 		if ready or _load_time > 45.0:
 			is_loading = false
+			if _atlas_probe != null:
+				_atlas_probe.queue_free()
+				_atlas_probe = null
 			loading_layer.visible = false
 			if player_car:
 				player_car.freeze = false
@@ -372,6 +396,8 @@ func flip_reset() -> void:
 
 
 func teleport_to(target: Dictionary) -> void:
+	if Game.police_refuses(&"teleport"):
+		return
 	_place_on(target["position"], target.get("forward", Vector3(0, 0, -1)))
 
 

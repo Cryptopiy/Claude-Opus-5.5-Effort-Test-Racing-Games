@@ -1,10 +1,11 @@
 extends "res://scripts/ui/menu_base.gd"
-## Debug / benchmark menu (toggle_debug_menu: F2): teleports, car spawn, time/weather/traffic,
+## Debug / benchmark menu (toggle_debug_menu: F2): teleports, car spawn, time/weather/traffic/police,
 ## assists, readout toggles, car actions and a 60 s ring-road auto-drive benchmark. The benchmark runs
 ## on an empty road (traffic capped to 0, running event cancelled, event prompts not shown), so its pace
 ## and route are the same on every run.
 
 const Actions := preload("res://scripts/ui/menu_actions.gd")
+const PoliceManager := preload("res://scripts/police/police_manager.gd")
 const BENCH_SECONDS := 60.0
 const BENCH_SPEED_KMH := 110.0
 const BENCH_START_S := 40.0
@@ -24,7 +25,7 @@ var _ped_toggle: CheckButton
 var _ped_slider: HSlider
 var _assist_toggles: Dictionary = {}
 var _display_toggles: Dictionary = {}
-var _gfx_buttons: Dictionary = {}   # setting key -> Array[Button] (graphics quick switches)
+var _gfx_buttons: Dictionary = {}   # setting key -> Array[Button] (quick switches: graphics, police frequency)
 var _bench_label: RichTextLabel
 var _bench_button: Button
 var _env_note: Label
@@ -203,22 +204,25 @@ func _build_car_column() -> Control:
 	v.add_child(_sub("Graphics"))
 	for spec: Array in [["quality", ["Low", "Med", "High", "Ultra"]], ["aa_mode", ["Off", "FXAA", "SMAA", "TAA", "T+S"]],
 			["upscaler", Settings.UPSCALERS]]:
-		var key: String = spec[0]
-		var row := Style.hbox(6)
-		var opts: Array = spec[1]
-		var group := ButtonGroup.new()
-		var buttons: Array[Button] = []
-		for i in opts.size():
-			var b := Style.button(String(opts[i]), func() -> void: Settings.set_value(key, i), 0, 40)
-			b.toggle_mode = true
-			b.button_group = group
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.add_theme_font_size_override("font_size", 17)
-			buttons.append(b)
-			row.add_child(b)
-		_gfx_buttons[key] = buttons
-		v.add_child(row)
+		v.add_child(_switch_row(String(spec[0]), spec[1] as Array))
 	return v
+
+
+## Row of exclusive buttons for an integer setting (index into `opts`); _sync() presses the current one.
+func _switch_row(key: String, opts: Array) -> Control:
+	var row := Style.hbox(6)
+	var group := ButtonGroup.new()
+	var buttons: Array[Button] = []
+	for i in opts.size():
+		var b := Style.button(String(opts[i]), func() -> void: Settings.set_value(key, i), 0, 40)
+		b.toggle_mode = true
+		b.button_group = group
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 17)
+		buttons.append(b)
+		row.add_child(b)
+	_gfx_buttons[key] = buttons
+	return row
 
 
 func _build_world_column() -> Control:
@@ -294,6 +298,9 @@ func _build_world_column() -> Control:
 		Game.set_pedestrian_density(x)
 		_ped_toggle.set_pressed_no_signal(x > 0.01), 110)
 	v.add_child(_ped_slider.get_meta(&"row"))
+	v.add_child(Style.spacer(4))
+	v.add_child(_sub("Police"))
+	v.add_child(_switch_row("police_frequency", PoliceManager.FREQUENCY_NAMES))
 	v.add_child(Style.spacer(4))
 	v.add_child(_sub("Assists"))
 	var ag := GridContainer.new()

@@ -1,21 +1,23 @@
 extends Control
-## Driving HUD layer: instrument cluster (bottom-right), region popup, activity panel / result banner,
-## FPS readout (Settings "show_fps") and the controls hint. Map, notifications and telemetry are
-## siblings built by ui_root.gd.
+## Driving HUD layer: speed read-out (bottom-right), region line, activity panel / result block, credits line
+## (top-right), FPS readout (Settings "show_fps") and the controls hint. Map, notifications and telemetry are
+## siblings built by ui_root.gd. A new HUD widget is one more _add(Script, "Name") line in _ready(); it draws
+## with the tokens of ui_style.gd and is hidden with the rest of the HUD (F3, photo mode, world map).
 
 const SpeedoScript := preload("res://scripts/ui/hud_speedo.gd")
 const RegionScript := preload("res://scripts/ui/hud_region.gd")
 const ActivityScript := preload("res://scripts/ui/hud_activity.gd")
 const DebugScript := preload("res://scripts/ui/hud_debug.gd")
 const HintScript := preload("res://scripts/ui/hud_hint.gd")
+const CreditsScript := preload("res://scripts/ui/hud_credits.gd")
+const PaceScript := preload("res://scripts/rally/pace_hud.gd")
 const Style := preload("res://scripts/ui/ui_style.gd")
 
-## Font styles drawn once while loading so their glyph caches exist before popups first appear:
-## [size, weight, condensed, spacing].
-const WARM_STYLES := [[74, 700, true, 0], [48, 700, true, 0], [46, 700, true, 0], [100, 700, true, 0], [64, 700, false, 6],
-	[36, 700, false, 0], [30, 700, false, 6], [26, 600, false, 0], [24, 700, false, 0], [23, 500, false, 0], [22, 700, false, 0],
-	[20, 500, false, 0], [18, 700, false, 2], [18, 700, false, 4], [17, 700, false, 5], [17, 500, false, 0], [16, 500, false, 0],
-	[15, 600, false, 0], [13, 700, false, 3]]
+## Font styles drawn once while loading (text and its halo) so their glyph caches exist before popups first
+## appear: [size, weight, condensed, spacing].
+const WARM_STYLES := [[58, 600, true, 0], [38, 600, true, 0], [30, 600, true, 0], [24, 600, false, 0], [20, 600, false, 4],
+	[16, 600, false, 0], [14, 600, false, 0], [14, 600, false, 1], [14, 500, false, 0], [12, 700, false, 1], [12, 600, false, 2],
+	[12, 600, false, 0], [12, 500, false, 0]]
 const WARM_TEXT := "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:/%·-+°!"
 
 var speedo: Control
@@ -23,6 +25,9 @@ var region_popup: Control
 var activity: Control
 var debug_readout: Control
 var hint: Control
+var credits: Control
+## Murkholm Fen co-driver (pace notes, delta) during rally events.
+var pace: Control
 
 
 func _ready() -> void:
@@ -35,6 +40,8 @@ func _ready() -> void:
 	activity.connect(&"banner_started", Callable(region_popup, &"yield_to_banner"))
 	speedo = _add(SpeedoScript, "Speedometer")
 	hint = _add(HintScript, "ControlsHint")
+	credits = _add(CreditsScript, "Credits")
+	pace = _add(PaceScript, "PaceNotes")
 	debug_readout = _add(DebugScript, "DebugReadout")
 	debug_readout.visible = bool(Settings.get_value("show_fps", true))
 	Settings.changed.connect(_on_setting)
@@ -61,8 +68,11 @@ func _prewarm_fonts() -> void:
 	warm.draw.connect(func() -> void:
 		var y := 0.0
 		for st: Array in WARM_STYLES:
-			y += float(st[0])
-			warm.draw_string(Style.font(int(st[1]), bool(st[2]), int(st[3])), Vector2(0, y), WARM_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, int(st[0])))
+			var px := int(st[0])
+			var f := Style.font(int(st[1]), bool(st[2]), int(st[3]))
+			y += float(px)
+			warm.draw_string_outline(f, Vector2(0, y), WARM_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, px, Style.halo_px(px))
+			warm.draw_string(f, Vector2(0, y), WARM_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1.0, px))
 	add_child(warm)
 	await get_tree().process_frame
 	await get_tree().process_frame

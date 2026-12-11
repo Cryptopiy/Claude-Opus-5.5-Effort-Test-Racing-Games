@@ -10,6 +10,8 @@ const PATH := "user://save.json"
 const VERSION := 1
 const AUTOSAVE_INTERVAL := 60.0
 
+## Murkholm Fen stage records: activity id -> {time, trace (s at every RallyStage.TRACE_DS m), splits}.
+var rally: Dictionary = {}
 var pending: Dictionary = {}
 var _timer: float = 0.0
 var enabled: bool = true
@@ -62,6 +64,7 @@ func collect() -> Dictionary:
 		"upgrades": Game.upgrades.duplicate(true),
 		"tuning": Game.tuning.duplicate(true),
 		"personal_bests": Game.personal_bests.duplicate(true),
+		"rally": rally.duplicate(true),
 		"credits": Game.credits,
 		"discovered": Game.discovered.duplicate(true),
 		"time_of_day": Game.get_time_of_day(),
@@ -72,6 +75,11 @@ func collect() -> Dictionary:
 		d["position"] = [t.origin.x, t.origin.y, t.origin.z]
 		var f := -t.basis.z
 		d["heading"] = atan2(f.x, f.z)
+	# Police (optional subsystem): debt, chase statistics and the fine of a chase that is still running.
+	if Game.police != null and Game.police.has_method("save_data"):
+		d["police"] = Game.police.call("save_data")
+	elif pending.has("police"):
+		d["police"] = pending["police"]
 	return d
 
 
@@ -108,6 +116,7 @@ func _restore_progress(d: Dictionary) -> void:
 	Game.upgrades = _decode_upgrades(d.get("upgrades", {}))
 	Game.tuning = d.get("tuning", {})
 	Game.personal_bests = d.get("personal_bests", {})
+	rally = d.get("rally", {})
 	Game.credits = int(d.get("credits", 0))
 	Game.discovered = d.get("discovered", {})
 

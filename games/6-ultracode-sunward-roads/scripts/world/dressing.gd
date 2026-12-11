@@ -31,6 +31,9 @@ const LAYERS := {
 	"hedge": [0.0, 0.0, 0.0, 0.0, true],
 	"hedgefar": [0.0, 1150.0, 0.0, 100.0, false],
 	"reed": [0.0, 260.0, 0.0, 30.0, false],
+	# Murkholm Fen (scripts/rally/fen_dressing.gd): low plants (sedge, ferns, moss, lily pads), stumps and logs
+	"fen": [0.0, 160.0, 0.0, 30.0, false],
+	"fenlog": [0.0, 280.0, 0.0, 40.0, false],
 }
 ## LOD layers -> [mode (1 near model fades out, 2 far stand-in fades in), cross-fade start, end] (metres from
 ## the camera to each tree, before the quality range scale)
@@ -47,6 +50,10 @@ const LOD := {
 const CARD_RANGE := [0.0, 70.0, 110.0, 150.0]
 const CARD_FADE := 0.4
 const MID_LOD := [200.0, 240.0]
+## Species whose dense stands hand over to the low model sooner (the Murkholm Fen forest: its low models keep the
+## silhouette at about a fifth of the triangles).
+const MID_LOD_SPECIES := {"Tree_Spruce_A": [110.0, 140.0], "Tree_Spruce_B": [110.0, 140.0], "Tree_Willow": [120.0, 150.0],
+	"Tree_Alder": [110.0, 140.0], "Tree_Birch_Swamp": [110.0, 140.0], "Tree_Snag": [90.0, 120.0]}
 const QUALITY_RANGE := [0.6, 0.8, 1.0, 1.2]
 const QUALITY_DENSITY := [0.55, 0.8, 1.0, 1.0]
 const QUALITY_GRASS := [50.0, 75.0, 100.0, 120.0]
@@ -210,8 +217,9 @@ func _apply_lod() -> void:
 		var f1: float = lod[2] * _range_scale
 		var low := PropLibrary.low(nm) if near == "tree" else null
 		if low != null:
-			var m0: float = MID_LOD[0] * _range_scale
-			var m1: float = MID_LOD[1] * _range_scale
+			var mid: Array = MID_LOD_SPECIES.get(nm, MID_LOD)
+			var m0: float = mid[0] * _range_scale
+			var m1: float = mid[1] * _range_scale
 			Mats.set_mesh_lod_range(mesh, Vector4(-1.0, -1.0, m0, m1))
 			Mats.set_mesh_lod_range(low, Vector4(m0, m1, f0, f1))
 			Mats.set_mesh_lod_range(PropLibrary.shadow_proxy(nm), Vector4(-1.0, -1.0, m0, m1))
@@ -367,8 +375,9 @@ func _apply(res: Dictionary) -> void:
 				end = f1 + reach
 				if low != null:
 					# full model up to the mid band, low model from there to the far stand-in
-					var mid_end: float = MID_LOD[1] * _range_scale + reach
-					_add_instances(c, low, buf, count, box, org, scenario, maxf(MID_LOD[0] * _range_scale - reach, 0.0), end, lp)
+					var mid: Array = MID_LOD_SPECIES.get(nm, MID_LOD)
+					var mid_end: float = mid[1] * _range_scale + reach
+					_add_instances(c, low, buf, count, box, org, scenario, maxf(mid[0] * _range_scale - reach, 0.0), end, lp)
 					end = mid_end
 			else:
 				begin = maxf(f0 - reach, 0.0)

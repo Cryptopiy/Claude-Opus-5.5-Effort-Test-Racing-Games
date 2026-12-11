@@ -54,6 +54,8 @@ class Ctx:
 	var river_box := Rect2()
 	var lakes: Array[Vector4] = []
 	var density: float = 1.0
+	## Murkholm Fen snapshot (scripts/rally/fen_dressing.gd): the zone's own vegetation replaces the generic one.
+	var fen: RefCounted
 
 	func _init() -> void:
 		for pair: Array in [[n_wood, 7101, 1.0 / 420.0, 3], [n_mix, 7102, 1.0 / 260.0, 2], [n_patch, 7103, 1.0 / 90.0, 2]]:
@@ -132,7 +134,9 @@ const Nature := preload("res://scripts/world/dressing_nature_meshes.gd")
 const Mats := preload("res://scripts/world/dressing_materials.gd")
 const INFO_NAMES: Array[String] = ["Tree_Oak_A", "Tree_Oak_B", "Tree_Pine_A", "Tree_Pine_B", "Tree_Poplar", "Tree_Birch",
 	"Tree_Palm", "Tree_Olive", "Tree_Dead", "Hedge", "Bush_A", "Bush_B", "Bush_Desert", "Cactus_A", "Cactus_B",
-	"Rock_A", "Rock_B", "Rock_C", "Rock_Large", "Rock_Red", "Reeds", "Grass_Tuft", "Flowers_Tuft"]
+	"Rock_A", "Rock_B", "Rock_C", "Rock_Large", "Rock_Red", "Reeds", "Grass_Tuft", "Flowers_Tuft",
+	"Tree_Spruce_A", "Tree_Spruce_B", "Tree_Willow", "Tree_Alder", "Tree_Birch_Swamp", "Tree_Snag"]
+const Fen := preload("res://scripts/rally/fen_dressing.gd")
 const ROW_ROAD_CLASSES := [WorldLayout.RoadClass.REGIONAL, WorldLayout.RoadClass.STREET, WorldLayout.RoadClass.GRAVEL]
 
 
@@ -156,6 +160,7 @@ static func make_ctx(data: WorldData, noise_large: Image, density: float) -> Ctx
 	for lk: Dictionary in data.lake_list():
 		ctx.lakes.append(Vector4(float(lk["pos"][0]), float(lk["pos"][1]), float(lk["radius"]) * 1.35, float(lk["level"])))
 	ctx.density = density
+	ctx.fen = Fen.make(data)
 	for nm in INFO_NAMES:
 		var bb := PropLibrary.aabb(nm)
 		var sp: Dictionary = Nature.SPECIES.get(nm, {})
@@ -406,8 +411,33 @@ static func build_chunk(ctx: Ctx, key: Vector2i) -> Dictionary:
 	rng.seed = _seed(key, 4)
 	_rows(ctx, out, b, rng, ex, near_roads)
 	_city_filter(ctx, out, org, CHUNK)
+	if Fen.touches(ctx.fen, org, CHUNK):
+		_fen_filter(ctx, out, org)
+		Fen.build(ctx.fen, out, org, CHUNK, key, ctx.density, ex)
 	return {"key": key, "groups": out.packed(), "bounds": out.bounds(), "colliders": PackedFloat32Array(out.colliders),
 		"hulls": PackedFloat32Array(out.hulls)}
+
+
+## Drops the generic vegetation where the Murkholm Fen plants its own (fen_dressing.gd replaces()).
+static func _fen_filter(ctx: Ctx, out: Out, org: Vector3) -> void:
+	for k: String in out.groups.keys():
+		var a: Array = out.groups[k]
+		var kept: Array = []
+		for i in range(0, a.size(), STRIDE):
+			if not Fen.replaces(ctx.fen, org.x + a[i + 3], org.z + a[i + 11]):
+				kept.append_array(a.slice(i, i + STRIDE))
+		if kept.is_empty():
+			out.groups.erase(k)
+		else:
+			out.groups[k] = kept
+	for pair: Array in [["colliders", 6], ["hulls", HULL_STRIDE]]:
+		var src: Array = out.get(pair[0])
+		var st: int = pair[1]
+		var kept: Array = []
+		for i in range(0, src.size(), st):
+			if not Fen.replaces(ctx.fen, src[i], src[i + 2]):
+				kept.append_array(src.slice(i, i + st))
+		out.set(pair[0], kept)
 
 
 ## Drops the wild vegetation (trees, bushes, hedges, rocks, reeds) inside the city: the city bake plants its own
@@ -981,6 +1011,7 @@ static func build_grass(ctx: Ctx, cell: Vector2i) -> Dictionary:
 	var near_river := ctx.river_box.intersects(Rect2(org.x, org.z, GRASS_CELL, GRASS_CELL))
 	var grass := Out.new()
 	var in_city := d.city_box().intersects(Rect2(org.x, org.z, GRASS_CELL, GRASS_CELL))
+	var in_fen := Fen.touches(ctx.fen, org, GRASS_CELL)
 	var step := 1.2
 	var n := int(GRASS_CELL / step)
 	for gj in n:
@@ -1003,6 +1034,11 @@ static func build_grass(ctx: Ctx, cell: Vector2i) -> Dictionary:
 			if near_river:
 				var rq := river_q(ctx, x, z)
 				if rq.x < 13.5 and h < rq.y + 0.8:
+					continue
+			if in_fen:
+				# no grass in the fen's streams and pools (their banks carry reeds and sedge)
+				var wn := Fen.water_near(ctx.fen, x, z)
+				if wn.x < 0.8 or h < wn.y + 0.1:
 					continue
 			var slope := 1.0 - d.normal_at(x, z).y
 			if slope > 0.5:

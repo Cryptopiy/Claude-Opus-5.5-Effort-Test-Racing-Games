@@ -1,12 +1,13 @@
 shader_type spatial;
-// Festival Flag collectible: waving cloth that slowly spins around its pole, with a sun emblem and glow.
+// Festival Flag collectible: waving cloth that slowly spins around its pole, with a sun emblem and a low
+// self-light (readable at night without blooming by day).
 // The mesh starts at the pole (local x = 0) and extends along +x.
 render_mode cull_disabled, diffuse_burley;
 
-uniform vec4 color_a : source_color = vec4(1.0, 0.74, 0.16, 1.0);
-uniform vec4 color_b : source_color = vec4(0.93, 0.22, 0.38, 1.0);
+uniform vec4 color_a : source_color = vec4(0.95, 0.78, 0.44, 1.0);
+uniform vec4 color_b : source_color = vec4(0.74, 0.3, 0.36, 1.0);
 uniform float spin_speed = 0.7;
-uniform float glow_strength = 0.55;
+uniform float glow_strength = 0.2;
 
 void vertex() {
 	float w = max(VERTEX.x, 0.0);

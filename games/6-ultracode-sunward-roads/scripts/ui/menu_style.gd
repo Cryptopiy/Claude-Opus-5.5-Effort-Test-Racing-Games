@@ -1,29 +1,36 @@
 extends RefCounted
 ## Shared look of the Sunward menus: palette, fonts, theme and small widget factories.
 ## Design canvas is 1920x1080 (stretch mode canvas_items), so sizes here are 1080p pixels.
+##
+## Same calm language as the driving HUD (ui_style.gd): one typeface, one accent (ACCENT, the same amber),
+## neutral dark panels with a 1 px hairline, no gradients, glows or thick outlines. The greys stay opaque
+## here because the console turns them into BBCode colours (to_html).
 
-const BG := Color(0.03, 0.04, 0.07, 0.86)
-const PANEL := Color(0.06, 0.075, 0.115, 0.93)
-const PANEL_HI := Color(0.1, 0.12, 0.18, 0.96)
-const CARD := Color(0.09, 0.105, 0.16, 0.94)
-const LINE := Color(1.0, 1.0, 1.0, 0.07)
-const ACCENT := Color(1.0, 0.56, 0.16)
+const BG := Color(0.03, 0.035, 0.05, 0.86)
+const PANEL := Color(0.055, 0.06, 0.08, 0.93)
+const PANEL_HI := Color(0.1, 0.11, 0.14, 0.96)
+const CARD := Color(0.085, 0.09, 0.115, 0.94)
+const LINE := Color(1.0, 1.0, 1.0, 0.08)
+## The single accent (same value as ui_style.ACCENT).
+const ACCENT := Color(0.99, 0.71, 0.34)
+## Legacy (telemetry / console only); menus no longer use a second accent.
 const ACCENT_2 := Color(0.93, 0.25, 0.53)
-const GOLD := Color(1.0, 0.8, 0.34)
+## Lighter tint of the accent: hover of the primary button, "current" / "changed" values.
+const GOLD := Color(1.0, 0.82, 0.52)
 const SKY := Color(0.38, 0.78, 1.0)
 const TEXT := Color(0.96, 0.95, 0.93)
 const TEXT_DIM := Color(0.7, 0.72, 0.78)
 const TEXT_FAINT := Color(0.47, 0.5, 0.58)
 const INK := Color(0.07, 0.05, 0.06)
-const GOOD := Color(0.42, 0.9, 0.56)
-const BAD := Color(1.0, 0.44, 0.4)
+const GOOD := Color(0.56, 0.86, 0.62)
+const BAD := Color(1.0, 0.43, 0.38)
 const CLASS_COLORS := {
 	"D": Color(0.33, 0.76, 0.86), "C": Color(0.98, 0.82, 0.28), "B": Color(1.0, 0.57, 0.2),
 	"A": Color(0.97, 0.32, 0.34), "S1": Color(0.84, 0.35, 0.88), "S2": Color(0.5, 0.5, 1.0), "X": Color(0.5, 0.93, 0.42),
 }
 const FONT_SIZE := 22
 const SMALL := 18
-const RADIUS := 12
+const RADIUS := 8
 
 static var _theme: Theme
 static var _fonts: Dictionary = {}
@@ -73,18 +80,16 @@ static func theme() -> Theme:
 	t.default_font = font(400)
 	t.default_font_size = FONT_SIZE
 	# Buttons
-	var normal := box(Color(0.12, 0.14, 0.21, 0.92), 10, 1, LINE, 8)
-	var hover := box(Color(0.18, 0.2, 0.29, 0.96), 10, 1, Color(1, 1, 1, 0.16), 8)
-	var pressed := box(ACCENT, 10, 0, LINE, 8)
-	var disabled := box(Color(0.1, 0.11, 0.15, 0.6), 10, 0, LINE, 8)
+	var normal := box(Color(0.11, 0.12, 0.15, 0.9), 6, 1, LINE, 8)
+	var hover := box(Color(0.16, 0.17, 0.21, 0.95), 6, 1, Color(1, 1, 1, 0.2), 8)
+	var pressed := box(ACCENT, 6, 0, LINE, 8)
+	var disabled := box(Color(0.09, 0.095, 0.115, 0.6), 6, 0, LINE, 8)
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
-	focus.set_corner_radius_all(12)
-	focus.set_border_width_all(3)
+	focus.set_corner_radius_all(8)
+	focus.set_border_width_all(2)
 	focus.border_color = ACCENT
 	focus.set_expand_margin_all(3.0)
-	focus.shadow_color = Color(ACCENT, 0.35)
-	focus.shadow_size = 8
 	focus.anti_aliasing = true
 	for type: String in ["Button", "CheckButton", "CheckBox"]:
 		t.set_stylebox("normal", type, normal)
@@ -114,8 +119,8 @@ static func theme() -> Theme:
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.35))
 	# Line edits
-	var le := box(Color(0.03, 0.035, 0.06, 0.95), 8, 1, Color(1, 1, 1, 0.12), 8)
-	var le_focus := box(Color(0.03, 0.035, 0.06, 0.95), 8, 2, ACCENT, 8)
+	var le := box(Color(0.03, 0.035, 0.05, 0.95), 6, 1, Color(1, 1, 1, 0.12), 8)
+	var le_focus := box(Color(0.03, 0.035, 0.05, 0.95), 6, 1, ACCENT, 8)
 	t.set_stylebox("normal", "LineEdit", le)
 	t.set_stylebox("focus", "LineEdit", le_focus)
 	t.set_stylebox("read_only", "LineEdit", le)
@@ -124,21 +129,21 @@ static func theme() -> Theme:
 	t.set_color("selection_color", "LineEdit", Color(ACCENT, 0.35))
 	t.set_color("font_placeholder_color", "LineEdit", TEXT_FAINT)
 	# Sliders
-	var track := box(Color(1, 1, 1, 0.1), 4, 0, LINE, 0)
-	track.content_margin_top = 4
-	track.content_margin_bottom = 4
-	var fill := box(ACCENT, 4, 0, LINE, 0)
-	fill.content_margin_top = 4
-	fill.content_margin_bottom = 4
-	var fill_hi := box(GOLD, 4, 0, LINE, 0)
-	fill_hi.content_margin_top = 4
-	fill_hi.content_margin_bottom = 4
+	var track := box(Color(1, 1, 1, 0.12), 2, 0, LINE, 0)
+	track.content_margin_top = 2
+	track.content_margin_bottom = 2
+	var fill := box(ACCENT, 2, 0, LINE, 0)
+	fill.content_margin_top = 2
+	fill.content_margin_bottom = 2
+	var fill_hi := box(GOLD, 2, 0, LINE, 0)
+	fill_hi.content_margin_top = 2
+	fill_hi.content_margin_bottom = 2
 	t.set_stylebox("slider", "HSlider", track)
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill_hi)
-	t.set_icon("grabber", "HSlider", _circle_tex(24, Color.WHITE, ACCENT))
-	t.set_icon("grabber_highlight", "HSlider", _circle_tex(26, Color.WHITE, GOLD))
-	t.set_icon("grabber_disabled", "HSlider", _circle_tex(24, TEXT_FAINT, TEXT_FAINT))
+	t.set_icon("grabber", "HSlider", _circle_tex(20, Color.WHITE, ACCENT))
+	t.set_icon("grabber_highlight", "HSlider", _circle_tex(22, Color.WHITE, GOLD))
+	t.set_icon("grabber_disabled", "HSlider", _circle_tex(20, TEXT_FAINT, TEXT_FAINT))
 	t.set_stylebox("focus", "HSlider", focus)
 	# Scroll bars
 	var sb := box(Color(1, 1, 1, 0.04), 4, 0, LINE, 0)
@@ -165,9 +170,9 @@ static func theme() -> Theme:
 	t.set_constant("table_h_separation", "RichTextLabel", 18)
 	t.set_constant("line_separation", "RichTextLabel", 2)
 	# Progress bars (stat bars)
-	t.set_stylebox("background", "ProgressBar", box(Color(1, 1, 1, 0.08), 4, 0, LINE, 0))
-	t.set_stylebox("fill", "ProgressBar", box(ACCENT, 4, 0, LINE, 0))
-	t.set_stylebox("panel", "TooltipPanel", box(PANEL_HI, 8, 1, LINE, 8))
+	t.set_stylebox("background", "ProgressBar", box(Color(1, 1, 1, 0.1), 2, 0, LINE, 0))
+	t.set_stylebox("fill", "ProgressBar", box(ACCENT, 2, 0, LINE, 0))
+	t.set_stylebox("panel", "TooltipPanel", box(PANEL_HI, 6, 1, LINE, 8))
 	_theme = t
 	return t
 
@@ -183,7 +188,7 @@ static func _circle_tex(size: int, fill_c: Color, ring: Color) -> Texture2D:
 		for x in size:
 			var d := Vector2(x - c, y - c).length()
 			var a := clampf(r - d + 0.5, 0.0, 1.0)
-			var col := ring if d > r - 4.0 else fill_c
+			var col := ring if d > r - 3.0 else fill_c
 			img.set_pixel(x, y, Color(col, a))
 	var tex := ImageTexture.create_from_image(img)
 	_tex[key] = tex
@@ -197,7 +202,7 @@ static func _switch_tex(on: bool) -> Texture2D:
 	var w := 52
 	var h := 28
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var bg := ACCENT if on else Color(0.32, 0.35, 0.42)
+	var bg := ACCENT if on else Color(0.3, 0.31, 0.35)
 	var knob_x := w - h * 0.5 if on else h * 0.5
 	for y in h:
 		for x in w:
@@ -228,26 +233,24 @@ static func label(text: String, size := FONT_SIZE, color := TEXT, weight := 400,
 	return l
 
 
-static func title(text: String, size := 44) -> Label:
-	var l := label(text.to_upper(), size, TEXT, 700, 3)
-	l.add_theme_constant_override("shadow_offset_y", 2)
-	return l
+static func title(text: String, size := 36) -> Label:
+	return label(text.to_upper(), size, TEXT, 600, 3)
 
 
 static func caps(text: String, size := SMALL, color := TEXT_DIM) -> Label:
 	return label(text.to_upper(), size, color, 600, 2)
 
 
-static func accent_bar(width := 120.0, height := 5.0) -> TextureRect:
+## Thin flat rule in the accent colour under a title (`height` is kept for callers; the rule is 2 px).
+static func accent_bar(width := 120.0, _height := 2.0) -> TextureRect:
+	var height := 2.0
 	var g := Gradient.new()
 	g.set_color(0, ACCENT)
-	g.set_color(1, ACCENT_2)
+	g.set_color(1, ACCENT)
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
-	gt.width = 64
+	gt.width = 4
 	gt.height = 4
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(1, 0)
 	var tr := TextureRect.new()
 	tr.texture = gt
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -282,14 +285,14 @@ static func side_fade(from_alpha := 0.9, to_alpha := 0.0, color := Color(0.02, 0
 
 ## Accent-filled call-to-action button look.
 static func primary(b: Button) -> Button:
-	b.add_theme_stylebox_override("normal", box(ACCENT, 10, 0, LINE, 8))
-	b.add_theme_stylebox_override("hover", box(GOLD, 10, 0, LINE, 8))
-	b.add_theme_stylebox_override("pressed", box(GOLD, 10, 0, LINE, 8))
+	b.add_theme_stylebox_override("normal", box(ACCENT, 6, 0, LINE, 8))
+	b.add_theme_stylebox_override("hover", box(GOLD, 6, 0, LINE, 8))
+	b.add_theme_stylebox_override("pressed", box(GOLD, 6, 0, LINE, 8))
 	b.add_theme_color_override("font_color", INK)
 	b.add_theme_color_override("font_hover_color", INK)
 	b.add_theme_color_override("font_focus_color", INK)
 	b.add_theme_color_override("font_pressed_color", INK)
-	b.add_theme_font_override("font", font(700, 1))
+	b.add_theme_font_override("font", font(600, 1))
 	return b
 
 
@@ -407,7 +410,7 @@ static func class_badge(cls: String, pi: int, size := FONT_SIZE) -> HBoxContaine
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var col := class_color(cls)
 	var a := PanelContainer.new()
-	var sa := box(col, 6, 0, LINE, 2)
+	var sa := box(col, 6, 1, col, 2)
 	sa.corner_radius_top_right = 0
 	sa.corner_radius_bottom_right = 0
 	sa.content_margin_left = size * 0.45
@@ -419,7 +422,7 @@ static func class_badge(cls: String, pi: int, size := FONT_SIZE) -> HBoxContaine
 	a.add_child(la)
 	h.add_child(a)
 	var b := PanelContainer.new()
-	var sbx := box(Color(0.02, 0.02, 0.04, 0.92), 6, 2, col, 2)
+	var sbx := box(Color(0.02, 0.02, 0.04, 0.92), 6, 1, col, 2)
 	sbx.corner_radius_top_left = 0
 	sbx.corner_radius_bottom_left = 0
 	sbx.content_margin_left = size * 0.4
@@ -441,12 +444,12 @@ static func hint_bar(items: Array) -> HBoxContainer:
 			if String(it[k]) == "":
 				continue
 			var chip := PanelContainer.new()
-			var st := box(Color(1, 1, 1, 0.12), 6, 1, Color(1, 1, 1, 0.18), 1)
+			var st := box(Color(1, 1, 1, 0.05), 5, 1, Color(1, 1, 1, 0.3), 1)
 			st.content_margin_left = 8
 			st.content_margin_right = 8
 			chip.add_theme_stylebox_override("panel", st)
 			chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			chip.add_child(label(String(it[k]), SMALL - 1, TEXT, 700))
+			chip.add_child(label(String(it[k]), SMALL - 1, TEXT, 600))
 			g.add_child(chip)
 		g.add_child(label(String(it[it.size() - 1]), SMALL, TEXT_DIM))
 		h.add_child(g)
@@ -473,7 +476,7 @@ static func bb_escape(s: String) -> String:
 class DeltaBar extends Control:
 	var before: float = 0.5
 	var after: float = 0.5
-	var color: Color = Color(1.0, 0.56, 0.16)
+	var color: Color = Color(0.99, 0.71, 0.34)
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(120, 10)
@@ -491,9 +494,9 @@ class DeltaBar extends Control:
 		var lo := minf(before, after)
 		draw_rect(Rect2(0, 0, w * lo, h), color)
 		if after > before + 0.002:
-			draw_rect(Rect2(w * before, 0, w * (after - before), h), Color(0.42, 0.9, 0.56))
+			draw_rect(Rect2(w * before, 0, w * (after - before), h), Color(0.56, 0.86, 0.62))
 		elif after < before - 0.002:
-			draw_rect(Rect2(w * after, 0, w * (before - after), h), Color(1.0, 0.44, 0.4))
+			draw_rect(Rect2(w * after, 0, w * (before - after), h), Color(1.0, 0.43, 0.38))
 		# Segment ticks for readability.
 		for i in range(1, 10):
 			draw_rect(Rect2(w * i / 10.0 - 1.0, 0, 2, h), Color(0.03, 0.04, 0.07, 0.55))

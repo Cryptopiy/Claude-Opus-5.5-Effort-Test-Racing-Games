@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SurfaceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/surface_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"gravel_wet"
+display_name = "Wet gravel"
+grip_road = 0.58
+grip_offroad = 0.76
+wet_grip = 0.92
+rolling_drag = 0.01
+roughness = 0.012
+slide_factor = 0.91
+particle_color = Color(0.45, 0.42, 0.36, 0.6)
+smokes = false
+audio_kind = 1
+skid_color = Color(0.2, 0.17, 0.13, 0.5)
+rut = 0.3

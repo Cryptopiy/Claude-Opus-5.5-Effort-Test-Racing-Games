@@ -27,7 +27,7 @@ var _syncing: bool = false
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", Style.box(Style.PANEL, 14, 1, Style.LINE, 18))
+	add_theme_stylebox_override("panel", Style.box(Style.PANEL, 8, 1, Style.LINE, 18))
 	var sc := Style.scroll()
 	add_child(sc)
 	var page := Style.vbox(14)
@@ -46,18 +46,18 @@ func _ready() -> void:
 		sw.focus_mode = Control.FOCUS_ALL
 		sw.tooltip_text = k.capitalize()
 		for st: String in ["normal", "hover", "pressed", "hover_pressed"]:
-			sw.add_theme_stylebox_override(st, Style.box(c, 10, 2 if st == "normal" else 3, Color(1, 1, 1, 0.12) if st == "normal" else Color(1, 1, 1, 0.6), 0))
+			sw.add_theme_stylebox_override(st, Style.box(c, 6, 1 if st == "normal" else 2, Color(1, 1, 1, 0.14) if st == "normal" else Color(1, 1, 1, 0.6), 0))
 		sw.set_meta(&"color", c)
 		sw.pressed.connect(pick_color.bind(c))
 		grid.add_child(sw)
 		_swatches.append(sw)
 	page.add_child(grid)
 
-	var custom := Style.panel(Style.CARD, 12, 14)
+	var custom := Style.panel(Style.CARD, 6, 14)
 	var cv := Style.vbox(4)
 	custom.add_child(cv)
 	var ch := Style.hbox(16)
-	ch.add_child(Style.caps("Custom colour", 17, Style.TEXT_DIM))
+	ch.add_child(Style.caps("Custom colour", 15, Style.TEXT_FAINT))
 	ch.add_child(Style.expander())
 	_hex_label = Style.label("#FFFFFF", 20, Style.TEXT, 600)
 	ch.add_child(_hex_label)
@@ -107,7 +107,7 @@ func _group_row(title: String, names: Array[String], into: Array[Button], cb: Ca
 
 
 func _section(text: String) -> Label:
-	var l := Style.caps(text, 17, Style.TEXT_DIM)
+	var l := Style.caps(text, 15, Style.TEXT_FAINT)
 	l.custom_minimum_size = Vector2(150, 0)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return l
@@ -207,7 +207,7 @@ func refresh() -> void:
 	for sw in _swatches:
 		var sc: Color = sw.get_meta(&"color")
 		var sel := Actions.same_color(sc, c)
-		sw.add_theme_stylebox_override("normal", Style.box(sc, 10, 4 if sel else 2, Color.WHITE if sel else Color(1, 1, 1, 0.12), 0))
+		sw.add_theme_stylebox_override("normal", Style.box(sc, 6, 3 if sel else 1, Color.WHITE if sel else Color(1, 1, 1, 0.14), 0))
 	_syncing = true
 	Style.set_slider(_hue, c.h * 360.0)
 	Style.set_slider(_sat, c.s * 100.0)
@@ -223,5 +223,5 @@ func _update_visuals(c: Color) -> void:
 	_sat_grad.set_color(1, Color.from_hsv(h, 1.0, v))
 	_val_grad.set_color(0, Color.BLACK)
 	_val_grad.set_color(1, Color.from_hsv(h, _sat.value / 100.0, 1.0))
-	_preview.add_theme_stylebox_override("panel", Style.box(c, 8, 2, Color(1, 1, 1, 0.3), 0))
+	_preview.add_theme_stylebox_override("panel", Style.box(c, 6, 1, Color(1, 1, 1, 0.3), 0))
 	_hex_label.text = "#" + c.to_html(false).to_upper()

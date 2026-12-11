@@ -248,3 +248,163 @@ Use `scripts/world/prop_library.gd` (owned by the dressing implementer) to fetch
   contract. Night density x0.35.
 - City zones: `Game.world.current_zone` is "Velmora · <district>" inside the outline; `Game.world.region_at()` stays
   "Verdant Vale". Teleport targets of kind "city".
+
+## Police (`Game.police`, `scripts/police/police_manager.gd`) — task 6
+
+- Optional subsystem: `main.gd` attaches it after the world, traffic and city; `Game.police` is null without the open
+  world. Everything outside `scripts/police/` talks to it through `Game.police` (null-checked) or the two helpers
+  `Game.police_refuses(action, quiet := false) -> bool` (true = the action is forbidden right now, the message is
+  shown unless `quiet`) and `Game.ai_cars()` (race rivals + police cars; traffic, pedestrians and rewind use it).
+- States `PATROL → PURSUIT → SEARCH → COOLDOWN → CLEAR` (`police_ctx.gd: State`), wanted levels 1..5 from
+  `data/police/level_<n>.tres` (`police_level.gd`: units, kinds, roadblocks, spikes, helicopter, search and
+  cooldown times, fine multiplier). Fines and heat per violation: `data/police/fines.tres` (`police_fines.gd`).
+- Signals: `state_changed(state)`, `level_changed(level)`, `violation(id, title, fine_total)`, `busted(report)`,
+  `escaped(report)`. A report is `{level, time, lines: [{id, title, count, amount}], multiplier, fine, paid, owed,
+  debt, ticket}` for an arrest and `{level, time, reward, kept, record, debt, earned}` for an escape (`earned` is false and the reward 0 when no moving
+  pursuer was ever on the player's tail: within 130 m with the player in sight for 4 s in all).
+- Queries: `in_chase()`, `get_state()`, `get_state_name()`, `get_level()`, `get_cars() -> Array[CarController]`,
+  `current_fine()`, `get_debt()`, `get_stats()` (`chases, busts, tickets, escapes, longest_chase, best_escape_level, fines_paid, rewards, debt`),
+  `snapshot()` (everything the HUD and the maps draw), `traffic_info()` (`closures` of roadblocks and `emergencies`
+  with light bars on; `TrafficManager` pulls it every frame), `blocks(action) -> String` (the message, "" when
+  allowed; actions `rewind, teleport, car, garage, event, load, respawn`), `player_stuck()`.
+- Commands: `report(id, by := null)` (a witnessed violation: `speeding, red_light, ram_civilian, property, hit_police,
+  wrong_way, pavement, fleeing`), `force_level(1..5)`, `clear(hard := false)` (ends the chase with no fine and no
+  reward; `hard` removes every unit at once), `set_frequency(0..3)` / `get_frequency()` (setting `police_frequency`:
+  Off / Rare / Normal / Often), `set_ambient(on)` (patrols, posts and witnesses; off in test and benchmark runs,
+  `--police=on` on the command line forces it on), `withhold(credits) -> int` (reward hook of
+  `ActivityManager.award`: half of every reward goes to the debt), `save_data()`.
+- Fairness contract: a police car is a normal `CarController` built by `CarFactory` from `data/police/cars/police_*.tres`
+  and driven through `in_throttle / in_brake / in_steer / in_handbrake` only (`police_drive.gd`). No forces, no
+  velocity writes, no teleports of a unit the player can see; units spawn and retire out of view (`police_spawner.gd`
+  counts `spawn_in_view` / `removed_in_view`, both must stay 0). The helicopter is not a physics body.
+  One exception, for units that are not chasing: a lawful unit (`Unit.Job.CRUISE` or `LEAVE`) on a road more than
+  105 m from the player is carried along its lane as a frozen body (`Unit.rails`, `police_drive.gd: rails()`) and
+  becomes the full car again inside 90 m, as kinematic traffic does; a parked post is frozen while the player is
+  more than 80 m away, a roadblock car more than 120 m. Call `Unit.wake()` before giving such a unit another job.
+  Pursuers and searchers are never carried or frozen.
+- Traffic during a chase: levels 4 and 5 call `TrafficManager.set_density_cap(traffic_cap x density setting)`
+  (`police_level.gd: traffic_cap`, 0.75 and 0.5) and lift it (1.0) when the chase ends.
+- No witness, no violation: `police_witness.gd` reports only what a unit can see (range + line of sight on layer 1).
+  Nothing is reported during an event (race, time trial, radar or drift zone, jump) and speeding is not reported on
+  the stretch of a radar event with a 220 m run-up (`in_radar_zone(road, s, pos)`).
+- Sight during a chase (`police_manager.gd: _unit_sees`): range 250 m in a pursuit, 115 m and forward only in a
+  search; one ray on layer 1 from the unit's windscreen to the player's body, a second one roof to roof when the
+  first is cut; a pursuer within 140 m on the player's own road with no junction between them keeps contact without
+  a clear line (`_tails`, `police_router.gd: node_between`). A search starts with one unit sweeping 1200 m on along
+  the road the player took (`police_tactics.gd: _sweep`).
+- Hideouts (`police_hideouts.gd: kind_at(pos)`): `tunnel` (road flag 2), `viaduct` (3.2..45 m under a bridge deck,
+  road flag 1), `forest` (the dressing rules say >= 0.6 wooded, off the road; the dressing node is the `dressing`
+  meta of `Game`), `alley` / `yard` (walls of `CityCol*` / `SettlementCol*` colliders on two opposite sides within
+  6.5 m). In one the units see 0.4x .. 0.75x as far and the search clock runs up to twice as fast; the roofed ones
+  hide the car from the helicopter.
+- Pedestrians keep the task 3 contract: no colliders, no fines, no wanted level and no damage for people. Police cars
+  are in `Game.ai_cars()`, so people run from them as from any car.
+- Player physics: untouched in normal driving. The only effect on the player's car is the spike strip
+  (`police_spikes.gd`): `grip_multiplier`, `power_multiplier` and the radius of the punctured wheels are lowered for a
+  limited time and put back exactly afterwards
+  (and at once by `clear(true)`, a car change or a load).
+- Collision layers: police cars are on layer 4 like every AI car; barriers, cones, spike strips and signs of a
+  roadblock are on layer 32 (`police_props.gd`).
+- Lights: every unit has emissive light bars (`police_lights.gd`); real `OmniLight3D` pairs only on the
+  `REAL_LIGHTS` (3) nearest units within 110 m, plus one spot for the helicopter searchlight.
+- UI: `police_hud.gd` adds its own controls to `Game.hud` (read-out under the top edge, edge arrows, vignette
+  `assets/shaders/police_vignette.gdshader`, marks on the minimap and the world map, the end-of-chase sheet
+  `police_report.gd`); it hides with the HUD (F3, photo mode) and draws nothing without a chase. Pause and photo mode
+  freeze the chase through the scene tree pause.
+- Console: `police on|off`, `police <1..5>`, `police clear`, `police bust`, `police roadblock`, `police heli`
+  (`police_console.gd`).
+- Save: the `police` block of the save file holds the debt, the chase statistics and `pending_fine` (the fine so far
+  when the game is quit during a chase; charged on the next load). Loading is refused during a chase.
+- Budget: `logic_ms`, `logic_ms_avg`, `logic_ms_max` on the manager (police logic per frame, under 2 ms).
+- Assets: `assets/imported/police/*.glb` (three cars, the helicopter, `police_kit.glb`), made by
+  `tools/blender/police/*.py` in the collection `SUNWARD_GODOT/Police` of the master file; loaded as resources, so the
+  export preset needs no extra include filter.
+- Test: `tools/tests/police_verify.tscn -- --part=detect|levels|chase|bust|escape|search|hideouts|roadblock|spikes|
+  heli|rules|peds|traffic|soak|perf|hud|console|rails|cost` (`--where=...`, `--secs=...`); see DEVELOPMENT.md "Police (task 6)".
+
+## HUD hooks after the calm interface pass (task 6, section 3A)
+
+A HUD widget is one `_add(Script, "Name")` line in `hud.gd::_ready()`. Stable hooks: `ui_root.hud_root`,
+`set_hud_visible`, `open_map`, `close_map`; `minimap.map_center()`, `world_to_map()`, `in_circle()`,
+`_markers_root` (`MAP 180`, `PAD 8`); `world_map._to_screen()`, `_markers_root`, `is_open`. Credits line:
+`hud.credits.shown_amount()`. Settings rows of the pause menu: `_toggle`, `_slider`, `_choice(v, key, text,
+options)` in `_build_settings()`. `Game.police` may be null; the UI null-checks it. Colours and sizes come from
+`UiStyle` / `MenuStyle` only.
+
+## Rally zone (`Game.world.rally`, `scripts/rally/`) — task 7
+
+- Murkholm Fen is part of the world, not a separate subsystem: `World` builds `RallyWorld` (`rally_world.gd`, node
+  "Rally") after its water, and `Game.world.rally` is null without the open world. Design: `docs/RALLY_DESIGN.md`
+  (its runtime section still names a `Game.rally` / `rally.gd` that was not built; the API below is the real one).
+- `RallyWorld` fields used by others: `inside(x, z) -> bool` (inside the zone outline, the blend band not included;
+  used by `World.zone_at`, the environment fen fog, the ambience and `police_patrols.gd: in_fen`), `box: Rect2`,
+  `outline`, `gen` (the `RallyGen` of `data.gen.rally`: `streams`, `ponds`, `water_at(x, z)`, `water_level(x, z)`,
+  `features`, `stage_ranges`), `builder` (`rally_builder.gd`, node "Places": `spectators`, `placed`, `lamp_heads`,
+  `built`), `ambience` (`fen_ambience.gd`, node "Ambience"), `water_meshes`. Static `RallyWorld.soften(id, x, z,
+  wet)`: rain turns gravel wet, mud deep and dirt to mud patch by patch (4 m cells).
+- Bake data: `world_meta.json` key `"rally"` (`RallyGen.meta()`, read back by `RallyGen.load_meta()` through
+  `WorldData`): `name`, `box` [x, z, w, h], `surface_rect` / `mask_rect` [x0, z0, cell] (1 m / 2 m),
+  `stages` [{id, name, road, s0, s1, length}], `features` [{road, kind, s0, s1, pos, ...}] with kind `ford` /
+  `bridge` (from the road flags, plus `level` and `water`: stream / pool / river) or `jump` (`s`, `h`, `name`) /
+  `mud` / `corduroy` / `rough` (`s`, optional `name`) from `RallyLayout.FEATURES`; `streams` [{id, name, hw, depth,
+  bank, water_hw, pts: flat x, z, level}], `ponds` [{id, name, pos, radius, depth, level, splash}], `pads`
+  [[x, z, radius, y]]. Streams and ponds are matched by index with `RallyLayout`, so changing either list needs a
+  re-bake. Maps: `data/world/rally_surface.png` (L8, `Surfaces.MAP_IDS` index, 255 = use the world map) and
+  `rally_mask.png` (RGBA: zone, mud, wet ground, moss); queries `WorldData.rally_surface_at(x, z)` (-1 outside) and
+  `rally_mask_at(x, z)`. The mask also feeds `terrain.gdshader` and `road.gdshader` (`rally_mask_tex`, `rally_rect`).
+- Road classes `WorldLayout.RoadClass.RALLY_STAGE / RALLY_CROSS / RALLY_TRAIL` (`WorldLayout.is_rally(cls)`): unpaved,
+  no traffic. Road flags: bridge 1, tunnel 2, `RallyGen.FLAG_FORD` 16 (a sample under water), `RallyGen.FLAG_TIMBER`
+  32 (with bit 1 on a timber deck). Rally road colliders carry the `terrain` meta instead of a fixed `surface`, so the
+  wheels read the zone surface map (`World.surface_at`: rally map, softened by `CarController.wetness`).
+- Surfaces (`data/surfaces/*.tres`, `Surfaces.MAP_IDS` 8..12): `mud`, `mud_deep`, `water_shallow`, `gravel_wet`,
+  `planks`. Grip of a wheel: `SurfaceData.grip_for(offroad_tires, wetness)` (road .. off-road tyre grip, times the
+  wet factor); `slide_for(wetness)`; new field `rut` (0..1 strength of lasting ruts, 0 = none).
+- Water: `World.water_level_at(x, z)` includes the fen streams and pools; `CarController.water_lookup` (set by the
+  world) drives the water drag per wheel (`Wheel.water`, `CarController.water_depth`, depth capped at 0.7 m). Fords
+  are at most 0.4 m deep over the road (`tools/check_crossings.py`); `main.gd` returns the player's car to the road
+  when it is more than 1 m under the water level for 0.8 s.
+- Activities (`scripts/rally/rally_stage.gd` kind `rally_stage`, `rally_cross.gd` kind `rallycross`, registered in
+  `activity_manager.gd`, planned by `EventPlanner._plan_rally` into `data/events/events.json`): both extend
+  `scripts/activities/road_race.gd` and override the hook `_configure_opponents()` (called on the new `Opponents`
+  before `spawn`), which sets `race_opponents.gd: surface_plan = true`. RallyStage: hidden split gates, `delta` /
+  `split_delta` / `split_delta_t` for the HUD, `best_run()`, `progress()`, best runs in `SaveGame.rally[id] = {time,
+  trace (time every TRACE_DS = 20 m), splits}`, static `delta_text(d)`. RallyCross: `laps()`, `per_lap()`, `lap()`;
+  `data.gates` holds every gate of every lap, the gate nodes are one lap (`_node(i)`).
+- Rival surface plan (`race_opponents.gd`, only with `surface_plan`): `_pick_cars` takes catalogue cars with
+  `offroad_tires >= 0.5` (most off-road first); per rival `_surf[k]` follows `_surface_grip(car)` (mean `grip_for` of
+  the wheels in contact, 1 in the air), drops at once and recovers at `SURF_RECOVER` (0.2) per second; it scales the
+  lateral acceleration of the corner plan and the braking decel. Every other race keeps its plan. Rivals in water
+  deeper than `WATER_DEPTH` (0.5 m) are recovered.
+- Pace notes: `pace_notes.gd` is pure data (no nodes): `PaceNotes.build(road, sa, sb, dir, features) -> Array` of
+  `{s, end, kind (&"corner", &"ford", &"bridge", &"jump", &"mud", &"logs", &"crest", &"finish"), dir, grade (0
+  hairpin .. 6), mods, name, text}` on cumulative arclengths, `next_index(notes, s, dir, from)`. `pace_hud.gd` (added
+  by `hud.gd` as `pace`, node "PaceNotes") shows the next note large and two after it, the live and split delta; it
+  finds the session with static `rally_session()` and has `debug_state()` for tests.
+- Ambience: `fen_ambience.gd` builds mist sheets over the streams and pools (1 layer on Low, 3 above) and a
+  `GPUParticles3D` of fireflies around the camera (inside the zone, dark, no rain). Static
+  `mist_amount(hour, weather, wind, rain) -> 0..1`, `debug_state() -> {mist, mist_nodes, layers, fireflies, emitting,
+  amount}`. Shaders `assets/shaders/fen_mist.gdshader`, `fen_firefly.gdshader`.
+- Environment: `EnvironmentController.fen_factor()` (0..1, eased at 0.25 per second, target from `rally.inside` at
+  the camera every 0.5 s) adds the fen fog: a low damp height-fog layer 8..12 m over the ground (off when low fog
+  weather rules), distance fog x(1 + 0.35 fen) and a green haze tint (`FEN_TINT`). Nothing changes outside the fen.
+- Lamps: `lamp_pool.gd` adds `Game.world.rally.builder.lamp_heads` (service park posts) to the pool like the
+  settlement lamps.
+- Car effects (`car_effects.gd`): mud, deep mud, wet gravel and planks throw little dust (`_dust_factor`); rain
+  settles dust on every unpaved surface (x(1 - 0.85 smoothstep(0.15, 0.7, wetness))); clods only on `mud_deep`,
+  `mud`, `gravel_wet` (`_clod_factor`); splash sheets in water deeper than 3 cm by depth and speed. In a ford (only
+  the wheels in water) the spray cloud is 0.45 of its lake / river strength, and the shared splash material thins
+  by the clock (`density` 1.35 x (1 - 0.75 night), the settlements night curve), so a ford at night is not a
+  sky-lit grey cloud. The splash and
+  clod emitters are created on first contact (`_ensure_soft_fx`). Mud on the paint tints the dirt colour
+  (`mud_share`, `DIRT_MUD`); water washes it off by depth and speed. Lasting ruts on surfaces with `rut > 0` go into
+  one `RallyRuts` MultiMesh (`rally_ruts.gd`, `RallyRuts.ensure(node)`, ring buffer of `CAPACITY` 12000 segments,
+  no fading, `segment_count()`, `clear()`).
+- Timber bridges (`rally_bridges.gd`, `RallyBridges.build(rb, data, road, a, b)` from `RoadBuilder` over runs with
+  flag 32; the road mesh skips those samples): a plank deck whose collision is one smooth slab on layer 1 with
+  surface `planks`, and log rails as barriers (layer 6, `BARRIER_LAYER` 32: car bodies only, not wheel rays) whose end
+  posts flare out and down so a car arriving off line glances onto the deck.
+- Vegetation: `fen_dressing.gd` plants the zone per chunk inside `dressing_rules.gd`; `Fen.replaces()` keeps it
+  and the generic rules apart, so nothing outside the zone changes. Police: no patrols in the fen (a chase may
+  follow the player in). Pedestrians: spectators stand at `builder.spectators` (no colliders, task 3 contract).
+- Test: `tools/tests/rally_verify.tscn -- --part=world|water|surfaces|stages|drive|rivals|perf|look|shots`; see
+  DEVELOPMENT.md "Murkholm Fen rally zone (task 7)".

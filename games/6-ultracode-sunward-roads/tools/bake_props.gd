@@ -22,7 +22,7 @@ func _ready() -> void:
 			print("[bake_props] missing kit ", path)
 			continue
 		var root := (load(path) as PackedScene).instantiate()
-		for name: String in PropLibrary.KITS[k]:
+		for name: String in PropLibrary.KITS[k] + PropLibrary.KIT_LODS.get(k, []):
 			var obj := root.find_child(name, false, false) as Node3D
 			if obj == null:
 				print("[bake_props] %s missing from %s" % [name, k])

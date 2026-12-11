@@ -115,22 +115,22 @@ func _build_fade() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var cap := Style.label("FAST TRAVEL", 18, Style.ACCENT, 700, 5)
+	var cap := Style.label("FAST TRAVEL", Style.SIZE_MICRO, Style.TEXT_DIM, 600, 3)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_fade.add_child(cap)
 	cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	cap.offset_left = -400.0
 	cap.offset_right = 400.0
-	cap.offset_top = -60.0
-	cap.offset_bottom = -30.0
-	_fade_label = Style.label("", 44, Style.TEXT, 700)
+	cap.offset_top = -44.0
+	cap.offset_bottom = -24.0
+	_fade_label = Style.label("", Style.SIZE_VALUE, Style.TEXT, 600)
 	_fade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_fade.add_child(_fade_label)
 	_fade_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_fade_label.offset_left = -600.0
 	_fade_label.offset_right = 600.0
-	_fade_label.offset_top = -26.0
-	_fade_label.offset_bottom = 34.0
+	_fade_label.offset_top = -20.0
+	_fade_label.offset_bottom = 24.0
 
 
 # ------------------------------------------------------------------ public API
@@ -279,17 +279,21 @@ func _confirm(title: String, body: String, kind: StringName) -> void:
 			else:
 				m.call("toast", "%s  ·  %s" % [title, body])
 			return
-	_show_banner("%s  ·  %s" % [title, body], Style.BAD if kind == &"error" else Style.SKY)
+	_show_banner("%s  ·  %s" % [title, body], Style.WARN if kind == &"error" else Color(1.0, 1.0, 1.0, 0.5))
 
 
+## One quiet line at the top centre (same look as a toast: soft backing, thin tone line on the left).
 func _show_banner(text: String, col: Color) -> void:
 	if _banner != null and is_instance_valid(_banner):
 		_banner.queue_free()
 	_banner = PanelContainer.new()
 	_banner.name = "ShotBanner"
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner.add_theme_stylebox_override("panel", Style.panel(Style.BG_STRONG, 10, 2, col, 12.0))
-	_banner.add_child(Style.label(text, 20, Style.TEXT, 600))
+	var sb := Style.panel(Style.SCRIM_STRONG, 8, 0, Style.LINE, 7.0)
+	sb.border_width_left = 2
+	sb.border_color = col
+	_banner.add_theme_stylebox_override("panel", sb)
+	_banner.add_child(Style.label(text, Style.SIZE_BODY, Style.TEXT, 600))
 	add_child(_banner)
 	# Zero-width rect on the top-centre anchor that grows both ways: centred whatever the text length.
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

@@ -105,6 +105,14 @@ func _try_build() -> bool:
 			_tunnel.append(0)
 			head_xf.append(hx)
 			_index_last()
+	# Murkholm Fen service park lamps (rally_builder.gd).
+	var rb: Node = w.rally.builder if w.rally != null else null
+	if rb != null and "lamp_heads" in rb:
+		for hx2: Transform3D in rb.get("lamp_heads"):
+			_pos.append(hx2.origin - Vector3(0, 0.3, 0))
+			_tunnel.append(0)
+			head_xf.append(hx2)
+			_index_last()
 	lamp_count = _pos.size()
 	_build_heads(head_xf)
 	return true

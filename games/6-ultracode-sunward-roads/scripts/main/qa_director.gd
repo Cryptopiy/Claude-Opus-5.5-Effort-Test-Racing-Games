@@ -5,6 +5,7 @@ extends Node
 ##   --qa=drive   [--road=ring] [--speed=110] [--minutes=4]  autopilot lap with perf log, then quit
 ##   --qa=garage  screenshot of every car, then quit
 ##   --qa=matrix  [--locs=a,b] [--combos=13:clear,..] [--mviews=chase,side,wide]  graphics before/after matrix (qa_gfx.gd)
+##   --qa=uishots [--only=drive,region,zone,..]  fixed HUD / marking / menu scenes and the HUD coverage (qa_ui.gd)
 ##   --qa=edges   --list=ring@300;J@2;E@lighthouse;B@ring [--tag=name] [--lat=3.5]  low close-ups of road edges
 ##                (R@s road position, J@n n-th junction mouth, E@id dead end, B@id first bridge deck sample)
 ##   --time=<h> --weather=<id> --car=<id|index> --traffic=<0..1>   applied in any mode
@@ -13,6 +14,7 @@ extends Node
 
 const QaAutopilot := preload("res://scripts/main/qa_autopilot.gd")
 const QaGfx := preload("res://scripts/main/qa_gfx.gd")
+const QaUi := preload("res://scripts/main/qa_ui.gd")
 
 var mode: String = ""
 var out_dir: String = "res://qa_output/shots"
@@ -125,6 +127,8 @@ func _run() -> void:
 			await QaGfx.run_gpuprof(self)
 		"gfxmenus":
 			await QaGfx.run_menus(self)
+		"uishots":
+			await QaUi.run(self)
 		_:
 			log_line("unknown qa mode " + mode)
 	log_line("done")
@@ -398,7 +402,8 @@ func _run_culverts() -> void:
 		log_line("culvert %d at %s road=%s" % [k, str(p.round()), near["road"].id if not near.is_empty() else "-"])
 
 
-## Teleport to every target and check the car settles upright on a road surface.
+## Teleport to every target and check the car settles upright on a road surface (the rally roads add
+## `gravel_wet` and `planks`).
 func _run_teleports() -> void:
 	(Game.main as Node).car_input.enabled = false
 	var bad := 0
@@ -413,7 +418,7 @@ func _run_teleports() -> void:
 		var res: Dictionary = (Game.world as World).data.network.nearest(car.global_position, 50.0)
 		var lat: float = absf(float(res.get("lateral", 99.0)))
 		var upright := car.global_transform.basis.y.y > 0.9
-		var ok := upright and car.wheels_on_ground >= 3 and (sid in ["dirt", "gravel", "sand"] or (surf != null and surf.paved)) and car.speed_ms < 2.0
+		var ok := upright and car.wheels_on_ground >= 3 and (sid in ["dirt", "gravel", "sand", "gravel_wet", "planks"] or (surf != null and surf.paved)) and car.speed_ms < 2.0
 		if not ok:
 			bad += 1
 		log_line("teleport %-28s %s surface=%s lateral=%.1f wheels=%d speed=%.1f upright=%s" % [t["name"], "OK " if ok else "BAD", sid, lat, car.wheels_on_ground, car.speed_ms, str(upright)])

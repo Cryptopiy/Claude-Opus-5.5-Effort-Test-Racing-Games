@@ -179,7 +179,7 @@ in ~0.4 s and dressing is ready in ~0.38 s (kit meshes and collision shapes are 
 Project: Godot 4.7 Forza-style open-world racing game
 Effort level under test: ultracode
 Run/session identifier: run-20261023-185356-ultracode; Claude Code session d7ef9fbc-fae7-4e96-8b81-003b0208d2c4 (segment 2; segment 1 was an earlier short session)
-Working-directory full path: <local-path> 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort
+Working-directory full path: <project-dir>
 Start timestamp and timezone: 2026-10-23T18:53:56.828+02:00 (Central European Summer Time, UTC+02:00; UTC 2026-10-23T16:53:56.828Z) — measured
 End timestamp and timezone: 2026-10-24T22:57:45.915+02:00 (Central European Summer Time, UTC+02:00; UTC 2026-10-24T20:57:45.915Z) — measured
 Elapsed wall-clock time (HH:MM:SS): 28:03:49 — measured
@@ -206,5 +206,5 @@ Blender MCP server/tool namespace actually used: blender-opus55-ultracode (mcp-f
 Blender host: localhost
 Blender port: 9882
 Blender master file: Opus55ForzaUltracodeEffort.blend
-Verified full path of master file: <local-path> 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort\Opus55ForzaUltracodeEffort.blend (bpy.data.filepath, checked at the start of every Blender agent)
+Verified full path of master file: <project-dir>\Opus55ForzaUltracodeEffort.blend (bpy.data.filepath, checked at the start of every Blender agent)
 Approximate number of major Blender assets created: 90 (10 player cars, 6 traffic vehicles, 74 kit props: 24 nature, 25 roadside, 25 buildings/landmarks)

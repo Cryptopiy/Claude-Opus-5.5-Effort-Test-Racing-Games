@@ -1,0 +1,40 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/police/police_fines.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+fines = {
+"speeding": 100,
+"red_light": 150,
+"ram_civilian": 250,
+"property": 150,
+"hit_police": 400,
+"wrong_way": 120,
+"pavement": 120,
+"fleeing": 300
+}
+heat = {
+"speeding": 30.0,
+"red_light": 30.0,
+"ram_civilian": 60.0,
+"property": 30.0,
+"hit_police": 110.0,
+"wrong_way": 30.0,
+"pavement": 30.0,
+"fleeing": 100.0
+}
+titles = {
+"speeding": "Speeding",
+"red_light": "Running a red light",
+"ram_civilian": "Ramming a civilian vehicle",
+"property": "Damage to property",
+"hit_police": "Hitting a police vehicle",
+"wrong_way": "Driving against traffic",
+"pavement": "Driving on the pavement",
+"fleeing": "Failure to stop"
+}
+max_count = 3
+debt_share = 0.5
+escape_bonus_per_s = 3.0
+escape_bonus_max = 600

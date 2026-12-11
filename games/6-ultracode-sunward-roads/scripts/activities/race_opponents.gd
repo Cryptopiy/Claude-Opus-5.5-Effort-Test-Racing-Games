@@ -68,6 +68,13 @@ const WATER_DEPTH := 0.5
 const WET_TIME := 0.8
 const STUCK_TIME := 4.0
 const WRONG_TIME := 2.5
+## Rally events (Murkholm Fen stages and the rallycross, set by rally_stage.gd / rally_cross.gd before spawn):
+## the crews drive rally-capable cars (offroad tyres, the player's model allowed), and the cornering plan scales with the grip of the surface under the rival (wet gravel, mud, a ford) for its tyres, dropping at once
+## and coming back at SURF_RECOVER per second, so road-tyred rivals do not slide off every muddy bend. Off in every
+## other race (their plan is unchanged).
+const SURF_RECOVER := 0.2
+var surface_plan := false
+var _surf: PackedFloat32Array = PackedFloat32Array()
 const VIEW_WAIT := 4.0
 const VIEW_DIST := 230.0
 ## Rivals farther than this from the player register terrain collider points (the player's own zone is 230 m).
@@ -166,6 +173,7 @@ func spawn(parent: Node, r: RoadNetwork.Road, d: int, slots: Array[Transform3D],
 		recoveries.append(0)
 		_base_lat.append(PLAN_GRIP * cd.tire_grip * skill)
 		_lat_now.append(_base_lat[k])
+		_surf.append(1.0)
 		_base_v.append(f.target_speed)
 		_line.append(road.width * 0.5 * LINES[k % LINES.size()])
 		_cur.append(_line[k])
@@ -181,6 +189,17 @@ func spawn(parent: Node, r: RoadNetwork.Road, d: int, slots: Array[Transform3D],
 
 
 func _pick_cars(player_data: CarData, n: int) -> Array[CarData]:
+	if surface_plan:
+		var rally: Array[CarData] = []
+		for c in Game.get_car_catalog():
+			if c.offroad_tires >= 0.5:
+				rally.append(c)
+		rally.sort_custom(func(a: CarData, b: CarData) -> bool: return a.offroad_tires > b.offroad_tires)
+		if not rally.is_empty():
+			var picked: Array[CarData] = []
+			for k in n:
+				picked.append(rally[k % rally.size()])
+			return picked
 	var pool: Array[CarData] = []
 	for c in Game.get_car_catalog():
 		if player_data == null or c.id != player_data.id:
@@ -241,15 +260,15 @@ func _kappa_at(s: float) -> float:
 
 ## Highest speed at arclength s that still makes every bend ahead (corner speed from lat_accel, braking at
 ## BRAKE_DECEL before it, a short reaction allowance).
-func _corner_limit(s: float, v: float, lat_accel: float) -> float:
-	var reach := minf(v * v / (2.0 * BRAKE_DECEL) + 40.0, 330.0)
+func _corner_limit(s: float, v: float, lat_accel: float, decel := BRAKE_DECEL) -> float:
+	var reach := minf(v * v / (2.0 * decel) + 40.0, 330.0)
 	var lim := INF
 	var d := 0.0
 	while d <= reach:
 		var kk := _kappa_at(s + dir * d)
 		if kk > 0.0004:
 			var vc2 := lat_accel / kk
-			lim = minf(lim, sqrt(vc2 + 2.0 * BRAKE_DECEL * maxf(d - v * 0.3, 0.0)))
+			lim = minf(lim, sqrt(vc2 + 2.0 * decel * maxf(d - v * 0.3, 0.0)))
 		d += PROFILE_DS
 	return lim
 
@@ -287,6 +306,9 @@ func physics(dt: float, player_s: float, race_time: float) -> void:
 		var gap := 0.0 if released else (f.s - player_s) * dir
 		var band := clampf(1.0 - gap / 600.0, 0.85, 1.22)
 		var lat := _base_lat[k] * clampf(band, 0.9, 1.04)
+		if surface_plan:
+			_surf[k] = minf(_surface_grip(car), _surf[k] + SURF_RECOVER * dt)
+			lat *= _surf[k]
 		f.lat_accel = NO_CURVE_LIMIT
 		if done:
 			# Cruising off: ease down to a relaxed pace (no braking hard from race speed), stopping before the end
@@ -303,7 +325,7 @@ func physics(dt: float, player_s: float, race_time: float) -> void:
 			if o.x < CAUTION_DIST + (v + o.y) * 4.0:
 				lat = minf(lat, _base_lat[k] * ONCOMING_GRIP)
 		_lat_now[k] = lat
-		var desired := minf(f.target_speed, _corner_limit(f.s, v, lat))
+		var desired := minf(f.target_speed, _corner_limit(f.s, v, lat, BRAKE_DECEL * (_surf[k] if surface_plan else 1.0)))
 		var limit := _choose_line(k, dt, oncoming, traffic, desired)
 		# lane_offset is relative to the travel direction (+ = right). Line changes to pass are quick, the drift
 		# back to the racing line is slow; out of the oncoming half quickly - until the whole body is back in the
@@ -331,6 +353,17 @@ func physics(dt: float, player_s: float, race_time: float) -> void:
 		if not released:
 			_recover(k, dt, limit < CREEP + 0.7)
 	_update_physics_points()
+
+
+## Mean grip of the surfaces under the wheels in contact for this car's tyres (1 = dry asphalt), 1 in the air.
+func _surface_grip(car: CarController) -> float:
+	var sum := 0.0
+	var n := 0
+	for w in car.wheels:
+		if w.contact and w.surface != null:
+			sum += w.surface.grip_for(car.data.offroad_tires, w.wetness)
+			n += 1
+	return clampf(sum / n, 0.3, 1.0) if n > 0 else 1.0
 
 
 ## Throttle off at full steering lock (the car would run wide under power); firm braking to the limit at low speed

@@ -1,0 +1,30 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/police/police_level.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+level = 5
+title = "Manhunt"
+max_units = 6
+patrol_weight = 0.2
+interceptor_weight = 0.45
+suv_weight = 0.35
+reinforce_delay = 5.0
+nudge = true
+pit = true
+box_in = true
+head_on = true
+roadblocks = true
+spikes = true
+helicopter = true
+attack_cooldown = 8.0
+roadblock_interval = 28.0
+traffic_cap = 0.5
+heat_rate = 0.0
+lose_time = 6.5
+search_time = 30.0
+cooldown_time = 12.0
+arrest_rate = 0.22
+fine_multiplier = 2.5
+escape_reward = 2500

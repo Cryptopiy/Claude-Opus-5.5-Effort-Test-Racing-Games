@@ -160,6 +160,11 @@ func _grid_slot(k: int) -> Transform3D:
 	return Transform3D(Basis.looking_at(fwd.slide(n).normalized(), n), hit["position"])
 
 
+## Hook for subclasses: set up the rivals before they are spawned (rally events: rally cars, surface grip plan).
+func _configure_opponents() -> void:
+	pass
+
+
 func _start_countdown(car: CarController) -> void:
 	var slot := _grid_slot(0)
 	manager.place_player(slot.origin, -slot.basis.z)
@@ -173,6 +178,7 @@ func _start_countdown(car: CarController) -> void:
 	var n := _opponent_count()
 	if n > 0:
 		opponents = Opponents.new()
+		_configure_opponents()
 		var slots: Array[Transform3D] = []
 		for k in range(1, n + 1):
 			slots.append(_grid_slot(k))

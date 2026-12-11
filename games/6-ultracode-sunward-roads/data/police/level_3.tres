@@ -1,0 +1,29 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/police/police_level.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+level = 3
+title = "Hot pursuit"
+max_units = 4
+patrol_weight = 0.5
+interceptor_weight = 0.5
+suv_weight = 0.0
+reinforce_delay = 7.0
+nudge = true
+pit = true
+box_in = false
+head_on = true
+roadblocks = true
+spikes = false
+helicopter = false
+attack_cooldown = 10.0
+roadblock_interval = 45.0
+heat_rate = 2.6
+lose_time = 5.5
+search_time = 22.0
+cooldown_time = 9.0
+arrest_rate = 0.24
+fine_multiplier = 1.5
+escape_reward = 900

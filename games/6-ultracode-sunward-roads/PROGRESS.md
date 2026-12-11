@@ -3,7 +3,7 @@
 Re-read this file after any context reset. Newest entries at the bottom of the log.
 
 ## Verified facts (paths / ports / commands)
-- Project: `<local-path> 5.5 Effort Test\6. Opus 5.5 Forza Ultracode Effort\6.-opus-5.5-forza-ultracode-effort`
+- Project: `<project-dir>`
 - Run ID: `run-20261023-185356-ultracode` (start 2026-10-23T18:53:56.828+02:00, segment 2 started 19:13:32+02:00, see `.opus-5.5-forza-godot-runs/<run>/segments.txt`)
 - Godot: `W:\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe` → `4.7.2.stable.official.ed1daf0bf`; project uses Forward Plus, D3D12, Jolt Physics.
 - Blender MCP: server `blender-opus55-ultracode` (`.mcp.json`: `uvx mcp-for-blender --port 9882`), tools `mcp__blender-opus55-ultracode__*`.

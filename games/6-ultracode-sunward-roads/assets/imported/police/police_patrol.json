@@ -1,0 +1,434 @@
+{
+  "id": "police_patrol",
+  "name": "Warden Patrol",
+  "class": "police patrol sedan",
+  "drivetrain": "RWD",
+  "engine": "front",
+  "doors": 4,
+  "seats": 5,
+  "source_blend": "Opus55ForzaUltracodeEffort.blend",
+  "collection": "Police/Police_police_patrol",
+  "coordinate_system": "Godot: x right, y up, z = -BlenderY (car faces -z); metres; origin = ground, mid-axles",
+  "length": 4.872,
+  "length_overall": 4.9731,
+  "width": 1.8473,
+  "width_with_mirrors": 2.1985,
+  "height": 1.4717,
+  "height_overall": 1.6251,
+  "ground_clearance": 0.1522,
+  "ground_clearance_min": 0.1467,
+  "wheelbase": 2.8724,
+  "track_front": 1.5936,
+  "track_rear": 1.5834,
+  "wheel_radius_front": 0.3299,
+  "wheel_radius_rear": 0.3299,
+  "wheel_width_front": 0.2081,
+  "wheel_width_rear": 0.2081,
+  "rim_diameter_in": 16,
+  "wheels": {
+    "FL": [
+      -0.7968,
+      0.3299,
+      -1.4362
+    ],
+    "FR": [
+      0.7968,
+      0.3299,
+      -1.4362
+    ],
+    "RL": [
+      -0.7917,
+      0.3299,
+      1.4362
+    ],
+    "RR": [
+      0.7917,
+      0.3299,
+      1.4362
+    ]
+  },
+  "sockets": {
+    "Socket_HeadlightR": [
+      0.594,
+      0.7527,
+      -2.3882
+    ],
+    "Socket_HeadlightL": [
+      -0.594,
+      0.7527,
+      -2.3882
+    ],
+    "Socket_Exhaust": [
+      -0.5075,
+      0.2619,
+      2.4796
+    ],
+    "Socket_LightbarL": [
+      -0.5988,
+      1.6525,
+      0.1253
+    ],
+    "Socket_LightbarR": [
+      0.5988,
+      1.6525,
+      0.1253
+    ],
+    "Socket_CamHood": [
+      0.0,
+      1.1013,
+      -1.1622
+    ],
+    "Socket_CamCockpit": [
+      -0.3806,
+      1.1977,
+      0.2098
+    ],
+    "Socket_CamBumper": [
+      0.0,
+      0.5075,
+      -2.5324
+    ]
+  },
+  "steering_wheel": {
+    "position": [
+      -0.3806,
+      0.8932,
+      -0.2869
+    ],
+    "column_axis": [
+      0.0,
+      -0.3907,
+      -0.9205
+    ],
+    "radius": 0.1908,
+    "spin_axis_local_godot": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "note": "Blender local +Y (column toward dash) becomes node-local -Z after the +Y-up glTF export"
+  },
+  "wheel_spin_axis_local_godot": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "eye_point": [
+    -0.3806,
+    1.1977,
+    0.2098
+  ],
+  "body_aabb": {
+    "min": [
+      -1.0992,
+      0.1467,
+      -2.4935
+    ],
+    "max": [
+      1.0992,
+      1.4965,
+      2.4796
+    ]
+  },
+  "car_aabb": {
+    "min": [
+      -1.0992,
+      0.0,
+      -2.4935
+    ],
+    "max": [
+      1.0992,
+      1.6251,
+      2.4796
+    ]
+  },
+  "tris": {
+    "Body": 30826,
+    "Glass": 1616,
+    "Interior": 5374,
+    "Lights_Head": 424,
+    "Lights_Tail": 1160,
+    "Lights_Brake": 378,
+    "Lights_Reverse": 68,
+    "SteeringWheel": 992,
+    "Lightbar": 848,
+    "Strobes": 72,
+    "Wheel_FR": 3056,
+    "Caliper_FR": 70,
+    "Wheel_FL": 3056,
+    "Caliper_FL": 70,
+    "Wheel_RR": 3056,
+    "Caliper_RR": 70,
+    "Wheel_RL": 3056,
+    "Caliper_RL": 70,
+    "total": 54262
+  },
+  "materials": [
+    "BrakeLens_police_patrol",
+    "Caliper_police_patrol",
+    "Chrome_police_patrol",
+    "Gauge_police_patrol",
+    "Glass_police_patrol",
+    "Grille_police_patrol",
+    "HeadlightLens_police_patrol",
+    "InteriorDark_police_patrol",
+    "InteriorWood_police_patrol",
+    "Interior_police_patrol",
+    "LightbarBlue_police_patrol",
+    "LightbarHousing_police_patrol",
+    "LightbarRed_police_patrol",
+    "LiveryAmber_police_patrol",
+    "LiveryNavy_police_patrol",
+    "LiveryText_police_patrol",
+    "LiveryWhite_police_patrol",
+    "Paint_police_patrol",
+    "ReverseLens_police_patrol",
+    "Rim_police_patrol",
+    "Rubber_police_patrol",
+    "StrobeBlue_police_patrol",
+    "StrobeRed_police_patrol",
+    "TaillightLens_police_patrol",
+    "Trim_police_patrol",
+    "Underbody_police_patrol"
+  ],
+  "default_paint": {
+    "hex": "#E8E8E6",
+    "linear_rgb": [
+      0.807,
+      0.807,
+      0.79
+    ],
+    "finish": "gloss"
+  },
+  "police": {
+    "force": "Sunward Road Wardens",
+    "unit": "12",
+    "role": "patrol",
+    "base_body": "aurelia_sedan (project catalog car, re-proportioned)",
+    "warp": {
+      "scale": 1.015,
+      "width_factor": 1.0,
+      "y_add": [
+        [
+          -0.92,
+          0.84,
+          0.05
+        ]
+      ],
+      "z_add": [],
+      "y_shift": 0.025
+    },
+    "livery": "Paint (code-paintable, default white) upper body; LiveryNavy lower body sweeping up over the rear arch + bonnet panel + tail; LiveryAmber band; LiveryText lettering / numbers; LiveryWhite tail text",
+    "lightbar": "Lightbar object: LightbarRed = left half (x < 0), LightbarBlue = right half, LightbarHousing",
+    "strobes": [
+      {
+        "where": "push_bar",
+        "material": "StrobeRed",
+        "position": [
+          -0.1319,
+          0.746,
+          -2.4634
+        ]
+      },
+      {
+        "where": "push_bar",
+        "material": "StrobeBlue",
+        "position": [
+          0.1319,
+          0.746,
+          -2.4634
+        ]
+      },
+      {
+        "where": "mirror",
+        "material": "StrobeRed",
+        "position": [
+          -0.9927,
+          1.0617,
+          -0.9896
+        ]
+      },
+      {
+        "where": "mirror",
+        "material": "StrobeBlue",
+        "position": [
+          0.9927,
+          1.0617,
+          -0.9896
+        ]
+      },
+      {
+        "where": "rear_deck",
+        "material": "StrobeRed",
+        "position": [
+          -0.335,
+          1.1045,
+          1.8544
+        ]
+      },
+      {
+        "where": "rear_deck",
+        "material": "StrobeBlue",
+        "position": [
+          0.335,
+          1.1045,
+          1.8544
+        ]
+      }
+    ],
+    "object_materials": {
+      "Body": [
+        "Chrome",
+        "Grille",
+        "LiveryAmber",
+        "LiveryNavy",
+        "LiveryText",
+        "LiveryWhite",
+        "Paint",
+        "Trim",
+        "Underbody"
+      ],
+      "Glass": [
+        "Glass"
+      ],
+      "Interior": [
+        "Gauge",
+        "Interior",
+        "InteriorDark",
+        "InteriorWood"
+      ],
+      "Lights_Head": [
+        "HeadlightLens"
+      ],
+      "Lights_Tail": [
+        "TaillightLens"
+      ],
+      "Lights_Brake": [
+        "BrakeLens"
+      ],
+      "Lights_Reverse": [
+        "ReverseLens"
+      ],
+      "SteeringWheel": [
+        "Interior",
+        "InteriorDark"
+      ],
+      "Lightbar": [
+        "LightbarBlue",
+        "LightbarHousing",
+        "LightbarRed"
+      ],
+      "Strobes": [
+        "StrobeBlue",
+        "StrobeRed"
+      ],
+      "Wheel_FR": [
+        "Chrome",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_FR": [
+        "Caliper"
+      ],
+      "Wheel_FL": [
+        "Chrome",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_FL": [
+        "Caliper"
+      ],
+      "Wheel_RR": [
+        "Chrome",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_RR": [
+        "Caliper"
+      ],
+      "Wheel_RL": [
+        "Chrome",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_RL": [
+        "Caliper"
+      ]
+    },
+    "dimension_notes": "length = body shell nose to tail, length_overall = Body incl. push bar; height = roof skin, height_overall = top of the light bar / roof equipment; width = body without mirrors",
+    "lightbar_aabb": {
+      "min": [
+        -0.5988,
+        1.4241,
+        -0.0377
+      ],
+      "max": [
+        0.5988,
+        1.6251,
+        0.288
+      ]
+    }
+  },
+  "glb": {
+    "path": "res://assets/imported/police/police_patrol.glb",
+    "bytes": 1841132,
+    "nodes": [
+      "Body",
+      "Caliper_FL",
+      "Caliper_FR",
+      "Caliper_RL",
+      "Caliper_RR",
+      "Glass",
+      "Interior",
+      "Lightbar",
+      "Lights_Brake",
+      "Lights_Head",
+      "Lights_Reverse",
+      "Lights_Tail",
+      "Socket_CamBumper",
+      "Socket_CamCockpit",
+      "Socket_CamHood",
+      "Socket_Exhaust",
+      "Socket_HeadlightL",
+      "Socket_HeadlightR",
+      "Socket_LightbarL",
+      "Socket_LightbarR",
+      "SteeringWheel",
+      "Strobes",
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_RL",
+      "Wheel_RR",
+      "police_patrol"
+    ],
+    "materials": [
+      "BrakeLens_police_patrol",
+      "Caliper_police_patrol",
+      "Chrome_police_patrol",
+      "Gauge_police_patrol",
+      "Glass_police_patrol",
+      "Grille_police_patrol",
+      "HeadlightLens_police_patrol",
+      "InteriorDark_police_patrol",
+      "InteriorWood_police_patrol",
+      "Interior_police_patrol",
+      "LightbarBlue_police_patrol",
+      "LightbarHousing_police_patrol",
+      "LightbarRed_police_patrol",
+      "LiveryAmber_police_patrol",
+      "LiveryNavy_police_patrol",
+      "LiveryText_police_patrol",
+      "LiveryWhite_police_patrol",
+      "Paint_police_patrol",
+      "ReverseLens_police_patrol",
+      "Rim_police_patrol",
+      "Rubber_police_patrol",
+      "StrobeBlue_police_patrol",
+      "StrobeRed_police_patrol",
+      "TaillightLens_police_patrol",
+      "Trim_police_patrol",
+      "Underbody_police_patrol"
+    ],
+    "tris": 54262
+  }
+}

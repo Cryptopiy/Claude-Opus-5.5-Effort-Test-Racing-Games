@@ -1,9 +1,12 @@
 extends "res://scripts/ui/menu_base.gd"
 ## Pause menu (pause: Esc; Esc first closes any other open menu): resume, settings,
-## controls, save, load, quit. Pauses the SceneTree while open.
+## controls, save, load, quit. Pauses the SceneTree while open. The overview shows the credits (and the
+## police debt while there is one); the settings page has the police frequency ("police_frequency").
 
 const Actions := preload("res://scripts/ui/menu_actions.gd")
 const Stats := preload("res://scripts/ui/menu_car_stats.gd")
+const HudStyle := preload("res://scripts/ui/ui_style.gd")
+const PoliceManager := preload("res://scripts/police/police_manager.gd")
 const PAGES: Array[String] = ["Overview", "Settings", "Controls"]
 const CONTROL_ROWS := [
 	["Throttle", ["accelerate"]], ["Brake / reverse", ["brake"]], ["Steer", ["steer_left", "steer_right"]],
@@ -46,7 +49,7 @@ func _build() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
-	var panel := Style.panel(Color(0.045, 0.055, 0.09, 0.96), 20, 30, 1, Color(1, 1, 1, 0.08))
+	var panel := Style.panel(Color(0.045, 0.05, 0.065, 0.95), 10, 30, 1, Style.LINE)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(1520, 840)
 	panel.offset_left = -760
@@ -60,7 +63,7 @@ func _build() -> void:
 	var side := Style.vbox(10)
 	side.custom_minimum_size = Vector2(340, 0)
 	h.add_child(side)
-	side.add_child(Style.title("Paused", 56))
+	side.add_child(Style.title("Paused", 40))
 	side.add_child(Style.accent_bar(150, 5))
 	side.add_child(Style.label(Game.FESTIVAL_NAME, 20, Style.TEXT_DIM, 500, 1))
 	side.add_child(Style.spacer(14))
@@ -147,10 +150,10 @@ func _refresh_overview() -> void:
 	for c in _overview.get_children():
 		c.queue_free()
 	var d := Game.current_car_data()
-	_overview.add_child(Style.caps("Now driving", 17, Style.ACCENT))
+	_overview.add_child(Style.caps("Now driving", 15, Style.TEXT_FAINT))
 	if d:
 		var row := Style.hbox(16)
-		row.add_child(Style.label(d.display_name, 42, Style.TEXT, 700, 1))
+		row.add_child(Style.label(d.display_name, 34, Style.TEXT, 600, 1))
 		var pi := Tuning.performance_index(Game.effective_car_data(Game.current_car_index))
 		var badge := Style.class_badge(Tuning.class_for(pi), pi, 26)
 		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -175,8 +178,9 @@ func _refresh_overview() -> void:
 		var v := Style.vbox(0)
 		v.custom_minimum_size = Vector2(300, 0)
 		v.add_child(Style.caps(f[0], 15, Style.TEXT_FAINT))
-		v.add_child(Style.label(f[1], 28, Style.TEXT, 600))
+		v.add_child(Style.label(f[1], 24, Style.TEXT, 600))
 		grid.add_child(v)
+	grid.add_child(_credits_cell())
 	_overview.add_child(grid)
 	if d:
 		var r := Stats.ratings(Game.effective_car_data(Game.current_car_index))
@@ -193,7 +197,7 @@ func _refresh_overview() -> void:
 			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			bar.set_values(float(r[k]) / 10.0, float(r[k]) / 10.0)
 			row.add_child(bar)
-			var n := Style.label("%.1f" % float(r[k]), 19, Style.TEXT, 700)
+			var n := Style.label("%.1f" % float(r[k]), 19, Style.TEXT, 600)
 			n.custom_minimum_size = Vector2(46, 0)
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			row.add_child(n)
@@ -204,6 +208,26 @@ func _refresh_overview() -> void:
 	_overview.add_child(tip)
 	if _load_button:
 		_load_button.disabled = not SaveGame.has_save()
+
+
+## Credits, and while fines are unpaid the debt under them (half of every reward goes to it).
+func _credits_cell() -> Control:
+	var v := Style.vbox(0)
+	v.custom_minimum_size = Vector2(300, 0)
+	v.add_child(Style.caps("Credits", 15, Style.TEXT_FAINT))
+	v.add_child(Style.label(HudStyle.credits_text(Game.credits), 24, Style.TEXT, 600))
+	var debt := police_debt()
+	if debt > 0:
+		v.add_child(Style.label("Debt %s" % HudStyle.credits_text(debt), 19, Style.TEXT_DIM, 500))
+		v.add_child(Style.label("Half of every reward pays it off", 15, Style.TEXT_FAINT))
+	return v
+
+
+## Unpaid police fines in credits (0 without the police subsystem).
+static func police_debt() -> int:
+	if Game.police == null or not Game.police.has_method("get_debt"):
+		return 0
+	return int(Game.police.call("get_debt"))
 
 
 # ------------------------------------------------------------------ settings
@@ -222,6 +246,8 @@ func _build_settings() -> Control:
 	_toggle(v, "show_fps", "FPS / position readout")
 	_toggle(v, "show_minimap", "Minimap")
 	_toggle(v, "hud_visible", "HUD visible")
+	v.add_child(_head("World"))
+	_choice(v, "police_frequency", "Police", PoliceManager.FREQUENCY_NAMES)
 	v.add_child(_head("Camera"))
 	_slider(v, "camera_shake", "Camera shake", 0.0, 1.5, 0.05)
 	_slider(v, "camera_sensitivity", "Mouse sensitivity", 0.2, 2.0, 0.05)
@@ -259,7 +285,7 @@ func _build_settings() -> Control:
 func _head(text: String) -> Control:
 	var v := Style.vbox(2)
 	v.add_child(Style.spacer(8))
-	v.add_child(Style.caps(text, 17, Style.ACCENT))
+	v.add_child(Style.caps(text, 15, Style.TEXT_FAINT))
 	return v
 
 
@@ -338,7 +364,7 @@ func _build_controls() -> Control:
 		grid.add_theme_constant_override("v_separation", 10)
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for t: String in ["Action", "Keyboard / mouse"]:
-			grid.add_child(Style.caps(t, 15, Style.ACCENT))
+			grid.add_child(Style.caps(t, 15, Style.TEXT_FAINT))
 		for r: Array in part:
 			var l := Style.label(r[0], 19, Style.TEXT_DIM, 500)
 			l.custom_minimum_size = Vector2(170, 0)
@@ -355,7 +381,7 @@ func _chips(names: PackedStringArray) -> Control:
 		h.add_child(Style.label("-", 18, Style.TEXT_FAINT))
 	for n in names:
 		var chip := PanelContainer.new()
-		var st := Style.box(Color(1, 1, 1, 0.1), 6, 1, Color(1, 1, 1, 0.16), 2)
+		var st := Style.box(Color(1, 1, 1, 0.05), 5, 1, Color(1, 1, 1, 0.3), 2)
 		st.content_margin_left = 7
 		st.content_margin_right = 7
 		chip.add_theme_stylebox_override("panel", st)

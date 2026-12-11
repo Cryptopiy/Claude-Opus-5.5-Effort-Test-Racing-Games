@@ -20,11 +20,11 @@ func _ready() -> void:
 	left.custom_minimum_size = Vector2(560, 0)
 	add_child(left)
 	for slot: String in Tuning.SLOTS:
-		var p := Style.panel(Style.CARD, 10, 10)
+		var p := Style.panel(Style.CARD, 6, 10)
 		var v := Style.vbox(6)
 		p.add_child(v)
 		var h := Style.hbox(10)
-		h.add_child(Style.label(Actions.upgrade_name(slot), 22, Style.TEXT, 700))
+		h.add_child(Style.label(Actions.upgrade_name(slot), 22, Style.TEXT, 600))
 		h.add_child(Style.expander())
 		var inst := Style.caps("", 15, Style.TEXT_FAINT)
 		h.add_child(inst)
@@ -45,12 +45,12 @@ func _ready() -> void:
 		v.add_child(row)
 		left.add_child(p)
 
-	var right := Style.panel(Style.PANEL, 14, 20)
+	var right := Style.panel(Style.PANEL, 8, 20)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(right)
 	var rv := Style.vbox(10)
 	right.add_child(rv)
-	rv.add_child(Style.caps("Before  →  after", 17, Style.TEXT_DIM))
+	rv.add_child(Style.caps("Before  →  after", 15, Style.TEXT_FAINT))
 	_compare = Style.vbox(10)
 	_compare.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(_compare)
@@ -125,11 +125,11 @@ static func fill_compare(box: VBoxContainer, before: CarData, after: CarData, rb
 		c.queue_free()
 	var hb := Style.hbox(14)
 	hb.add_child(Style.class_badge(Tuning.class_for(rb["pi"]), rb["pi"], 30))
-	hb.add_child(Style.label("→", 30, Style.TEXT_FAINT, 700))
+	hb.add_child(Style.label("→", 26, Style.TEXT_FAINT, 500))
 	hb.add_child(Style.class_badge(Tuning.class_for(ra["pi"]), ra["pi"], 30))
 	var dpi := int(ra["pi"]) - int(rb["pi"])
 	if dpi != 0:
-		hb.add_child(Style.label("%+d PI" % dpi, 24, Style.GOOD if dpi > 0 else Style.BAD, 700))
+		hb.add_child(Style.label("%+d PI" % dpi, 22, Style.GOOD if dpi > 0 else Style.BAD, 600))
 	box.add_child(hb)
 	box.add_child(Style.spacer(4))
 	var rows := [
@@ -156,7 +156,7 @@ static func _compare_row(text: String, fmt: String, a: float, b: float, scale_ma
 	h.add_child(Style.label(_fmt(fmt, a), 20, Style.TEXT if same else Style.TEXT_DIM, 600))
 	if not same:
 		h.add_child(Style.label("→", 20, Style.TEXT_FAINT))
-		h.add_child(Style.label(_fmt(fmt, b), 20, Style.GOOD if better else Style.BAD, 700))
+		h.add_child(Style.label(_fmt(fmt, b), 20, Style.GOOD if better else Style.BAD, 600))
 	v.add_child(h)
 	var bar := Style.DeltaBar.new()
 	bar.custom_minimum_size = Vector2(0, 8)

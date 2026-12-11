@@ -1,0 +1,1263 @@
+{
+ "kit": "rally_kit",
+ "zone": "Murkholm Fen",
+ "glb": "assets/imported/props/rally_kit.glb",
+ "generated": "2026-12-09 18:16:30",
+ "generator": "tools/blender/rally/rally_kit.py",
+ "coordinates": "Godot (x right, y up, -z = prop front = Blender +Y); metres; aabb in node space",
+ "materials": [
+  "RK_Bark_Birch",
+  "RK_Bark_Dark",
+  "RK_Bark_Dead",
+  "RK_Bark_Spruce",
+  "RK_Canvas",
+  "RK_Cattail",
+  "RK_Frond_Fern",
+  "RK_Glass",
+  "RK_Grass_Sedge",
+  "RK_Lamp",
+  "RK_Leaf_Alder",
+  "RK_Leaf_Birch",
+  "RK_Leaf_Lily",
+  "RK_Leaf_Willow",
+  "RK_Lily_Flower",
+  "RK_Moss",
+  "RK_Mud",
+  "RK_Needle_Spruce",
+  "RK_Paint_Red",
+  "RK_Paint_White",
+  "RK_Paint_Yellow",
+  "RK_Reed",
+  "RK_Rubber",
+  "RK_Rust",
+  "RK_Sign_Face",
+  "RK_Steel",
+  "RK_Stone",
+  "RK_Tarp_Blue",
+  "RK_Tarp_Red",
+  "RK_Wood_Cut",
+  "RK_Wood_Log",
+  "RK_Wood_Plank",
+  "RK_Wood_Weathered"
+ ],
+ "emissive": [
+  "RK_Lamp"
+ ],
+ "double_sided": [
+  "RK_Frond_Fern",
+  "RK_Grass_Sedge",
+  "RK_Leaf_Lily",
+  "RK_Leaf_Willow",
+  "RK_Lily_Flower",
+  "RK_Reed"
+ ],
+ "objects": {
+  "Tree_Spruce_A": {
+   "category": "tree",
+   "tris": 2660,
+   "aabb_min": [
+    -2.6478,
+    -0.4342,
+    -2.8868
+   ],
+   "aabb_max": [
+    2.8217,
+    18,
+    2.7496
+   ],
+   "size": [
+    5.47,
+    18.434,
+    5.636
+   ],
+   "materials": [
+    "RK_Bark_Spruce",
+    "RK_Needle_Spruce"
+   ],
+   "origin": "ground at the trunk base",
+   "budget": 6000,
+   "lod": "Tree_Spruce_A_Low"
+  },
+  "Tree_Spruce_B": {
+   "category": "tree",
+   "tris": 1544,
+   "aabb_min": [
+    -1.8579,
+    -0.302,
+    -2.1352
+   ],
+   "aabb_max": [
+    1.782,
+    12.2,
+    1.7965
+   ],
+   "size": [
+    3.64,
+    12.502,
+    3.932
+   ],
+   "materials": [
+    "RK_Bark_Dead",
+    "RK_Bark_Spruce",
+    "RK_Needle_Spruce"
+   ],
+   "origin": "ground at the trunk base",
+   "budget": 6000,
+   "lod": "Tree_Spruce_B_Low"
+  },
+  "Tree_Willow": {
+   "category": "tree",
+   "tris": 3544,
+   "aabb_min": [
+    -4.5861,
+    -0.3,
+    -4.6866
+   ],
+   "aabb_max": [
+    5.0848,
+    9.0847,
+    4.8112
+   ],
+   "size": [
+    9.671,
+    9.385,
+    9.498
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Leaf_Willow"
+   ],
+   "origin": "ground at the trunk base",
+   "budget": 6000,
+   "lod": "Tree_Willow_Low"
+  },
+  "Tree_Alder": {
+   "category": "tree",
+   "tris": 2732,
+   "aabb_min": [
+    -3.5265,
+    -0.3609,
+    -3.9064
+   ],
+   "aabb_max": [
+    3.2938,
+    11.934,
+    3.4843
+   ],
+   "size": [
+    6.82,
+    12.295,
+    7.391
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Leaf_Alder"
+   ],
+   "origin": "ground at the trunk base",
+   "budget": 6000,
+   "lod": "Tree_Alder_Low"
+  },
+  "Tree_Birch_Swamp": {
+   "category": "tree",
+   "tris": 2680,
+   "aabb_min": [
+    -2.8224,
+    -0.2711,
+    -2.305
+   ],
+   "aabb_max": [
+    2.9859,
+    10.1939,
+    2.6994
+   ],
+   "size": [
+    5.808,
+    10.465,
+    5.004
+   ],
+   "materials": [
+    "RK_Bark_Birch",
+    "RK_Bark_Dark",
+    "RK_Leaf_Birch"
+   ],
+   "origin": "ground at the trunk base",
+   "budget": 6000,
+   "lod": "Tree_Birch_Swamp_Low"
+  },
+  "Tree_Snag": {
+   "category": "tree",
+   "tris": 594,
+   "aabb_min": [
+    -1.665,
+    -0.3726,
+    -1.177
+   ],
+   "aabb_max": [
+    1.2082,
+    7.9797,
+    0.8193
+   ],
+   "size": [
+    2.873,
+    8.352,
+    1.996
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Bark_Dead"
+   ],
+   "origin": "ground at the trunk base",
+   "budget": 6000,
+   "lod": "Tree_Snag_Low"
+  },
+  "Stump_Roots": {
+   "category": "plant",
+   "tris": 554,
+   "aabb_min": [
+    -1.3326,
+    -0.25,
+    -1.1403
+   ],
+   "aabb_max": [
+    1.694,
+    0.8816,
+    1.3074
+   ],
+   "size": [
+    3.027,
+    1.132,
+    2.448
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Moss",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "ground at the footprint centre",
+   "budget": 800
+  },
+  "Log_Fallen": {
+   "category": "plant",
+   "tris": 536,
+   "aabb_min": [
+    -1.4113,
+    -0.3241,
+    -3.7499
+   ],
+   "aabb_max": [
+    1.4267,
+    2.1972,
+    3.6041
+   ],
+   "size": [
+    2.838,
+    2.521,
+    7.354
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Bark_Dead",
+    "RK_Moss",
+    "RK_Mud",
+    "RK_Wood_Cut"
+   ],
+   "origin": "ground under the log centre; log runs along Godot -Z (Blender +Y), root plate at +Z",
+   "budget": 800
+  },
+  "Reeds_Tall": {
+   "category": "plant",
+   "tris": 582,
+   "aabb_min": [
+    -0.6323,
+    -0.0511,
+    -0.7298
+   ],
+   "aabb_max": [
+    0.7956,
+    2.066,
+    0.6838
+   ],
+   "size": [
+    1.428,
+    2.117,
+    1.414
+   ],
+   "materials": [
+    "RK_Cattail",
+    "RK_Reed"
+   ],
+   "origin": "ground at the footprint centre",
+   "budget": 800
+  },
+  "Sedge_Tuft": {
+   "category": "ground",
+   "tris": 110,
+   "aabb_min": [
+    -0.4027,
+    -0.03,
+    -0.2511
+   ],
+   "aabb_max": [
+    0.4043,
+    0.4466,
+    0.3182
+   ],
+   "size": [
+    0.807,
+    0.477,
+    0.569
+   ],
+   "materials": [
+    "RK_Grass_Sedge"
+   ],
+   "origin": "ground at the footprint centre",
+   "budget": 300
+  },
+  "Moss_Hummock": {
+   "category": "ground",
+   "tris": 125,
+   "aabb_min": [
+    -0.6162,
+    -0.65,
+    -0.5606
+   ],
+   "aabb_max": [
+    0.6068,
+    0.5987,
+    0.5661
+   ],
+   "size": [
+    1.223,
+    1.249,
+    1.127
+   ],
+   "materials": [
+    "RK_Grass_Sedge",
+    "RK_Moss"
+   ],
+   "origin": "ground at the footprint centre",
+   "budget": 300
+  },
+  "Lily_Pads": {
+   "category": "ground",
+   "tris": 292,
+   "aabb_min": [
+    -1.1033,
+    0.02,
+    -0.9657
+   ],
+   "aabb_max": [
+    1.1192,
+    0.1268,
+    1.1449
+   ],
+   "size": [
+    2.223,
+    0.107,
+    2.111
+   ],
+   "materials": [
+    "RK_Leaf_Lily",
+    "RK_Lily_Flower",
+    "RK_Paint_Yellow"
+   ],
+   "origin": "water surface level: pads float at y = 0.02, put the origin on the water plane",
+   "budget": 300
+  },
+  "Fern_Clump": {
+   "category": "plant",
+   "tris": 460,
+   "aabb_min": [
+    -0.5672,
+    -0.1413,
+    -0.4468
+   ],
+   "aabb_max": [
+    0.7698,
+    0.5802,
+    0.6757
+   ],
+   "size": [
+    1.337,
+    0.722,
+    1.123
+   ],
+   "materials": [
+    "RK_Frond_Fern",
+    "RK_Mud"
+   ],
+   "origin": "ground at the footprint centre",
+   "budget": 800
+  },
+  "Corduroy_Section": {
+   "category": "structure",
+   "tris": 1152,
+   "aabb_min": [
+    -3.2854,
+    -0.3448,
+    -2
+   ],
+   "aabb_max": [
+    3.2772,
+    0.1192,
+    2
+   ],
+   "size": [
+    6.563,
+    0.464,
+    4
+   ],
+   "materials": [
+    "RK_Wood_Cut",
+    "RK_Wood_Log"
+   ],
+   "origin": "road surface centre, log tops at y = 0.12, segment 4.0 m along z (tileable)",
+   "tile_axis": "z",
+   "tile_length": 4.0,
+   "road_width": 6.4,
+   "top_y": 0.12,
+   "log_pitch": 0.25,
+   "note": "16 cross logs at 0.25 m pitch, the pattern repeats exactly every 4.0 m; two stringer logs under the cross logs at x = +-2.55 (mostly below y = 0)"
+  },
+  "Bridge_Timber_Deck": {
+   "category": "structure",
+   "tris": 264,
+   "aabb_min": [
+    -3.4991,
+    -0.6,
+    -2
+   ],
+   "aabb_max": [
+    3.4962,
+    -0.0,
+    2
+   ],
+   "size": [
+    6.995,
+    0.6,
+    4
+   ],
+   "materials": [
+    "RK_Wood_Log",
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "deck top centre (y = 0), segment 4.0 m along z (tileable), beams down to y = -0.6",
+   "tile_axis": "z",
+   "tile_length": 4.0,
+   "deck_width": 7.0,
+   "top_y": 0.0,
+   "beam_bottom_y": -0.6,
+   "note": "origin = deck top centre; planks across x at 0.25 m pitch; main beams at x = +-2.4 (0.32 wide, down to y = -0.6); rails go at x = +-3.42 (Bridge_Timber_Rail, rotate 180 deg for the other side is not needed: the rail is symmetric)"
+  },
+  "Bridge_Timber_Rail": {
+   "category": "structure",
+   "tris": 108,
+   "aabb_min": [
+    -0.11,
+    0,
+    -2
+   ],
+   "aabb_max": [
+    0.11,
+    1.1,
+    2
+   ],
+   "size": [
+    0.22,
+    1.1,
+    4
+   ],
+   "materials": [
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "post base on the post line (x = 0), segment 4.0 m along z (tileable)",
+   "tile_axis": "z",
+   "tile_length": 4.0,
+   "height": 1.1,
+   "post_pitch": 2.0,
+   "note": "one side, symmetric about x = 0 (posts at z = +-1.0); place the post line at the deck edge"
+  },
+  "Bridge_Timber_Trestle": {
+   "category": "structure",
+   "tris": 228,
+   "aabb_min": [
+    -3.7,
+    -1.0493,
+    -0.23
+   ],
+   "aabb_max": [
+    3.7,
+    0,
+    0.23
+   ],
+   "size": [
+    7.4,
+    1.049,
+    0.46
+   ],
+   "materials": [
+    "RK_Wood_Cut",
+    "RK_Wood_Log",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "cap beam top centre (y = 0), piles down to y = -1.0; scale y to reach the bed",
+   "width": 7.4,
+   "top_y": 0.0,
+   "bottom_y": -1.0,
+   "note": "pile bent across the deck: origin = cap beam top centre, piles reach y = -1.0; the game scales it along y so the piles reach the ground (put it under the deck beams, y = -0.6 below the deck top)"
+  },
+  "Boardwalk_Section": {
+   "category": "structure",
+   "tris": 432,
+   "aabb_min": [
+    -0.9978,
+    -0.4,
+    -2
+   ],
+   "aabb_max": [
+    0.9989,
+    0.4996,
+    2
+   ],
+   "size": [
+    1.997,
+    0.9,
+    4
+   ],
+   "materials": [
+    "RK_Wood_Cut",
+    "RK_Wood_Log",
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "ground centre, walking surface at y = 0.5, segment 4.0 m along z (tileable)",
+   "tile_axis": "z",
+   "tile_length": 4.0,
+   "width": 2.0,
+   "top_y": 0.5
+  },
+  "Pier_Fishing": {
+   "category": "structure",
+   "tris": 1024,
+   "aabb_min": [
+    -1.05,
+    -1.5,
+    -4.12
+   ],
+   "aabb_max": [
+    1.05,
+    1.05,
+    4
+   ],
+   "size": [
+    2.1,
+    2.55,
+    8.12
+   ],
+   "materials": [
+    "RK_Wood_Cut",
+    "RK_Wood_Log",
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "bank-level ground centre, deck top at y = 0.6, posts to y = -1.5; Godot -Z toward the water",
+   "length": 8.0,
+   "width": 2.0,
+   "top_y": 0.6,
+   "post_bottom_y": -1.5,
+   "note": "+Y (Godot -Z) points to the water"
+  },
+  "Sawmill_Shed": {
+   "category": "structure",
+   "tris": 4776,
+   "aabb_min": [
+    -9.75,
+    -1.1239,
+    -5.4197
+   ],
+   "aabb_max": [
+    9.75,
+    7.13,
+    5.4197
+   ],
+   "size": [
+    19.5,
+    8.254,
+    10.839
+   ],
+   "materials": [
+    "RK_Rubber",
+    "RK_Rust",
+    "RK_Steel",
+    "RK_Stone",
+    "RK_Wood_Cut",
+    "RK_Wood_Log",
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "ground at the footprint centre",
+   "sockets": {
+    "Socket_SawBlade": [
+     2.2,
+     0.78,
+     0.9
+    ]
+   },
+   "footprint": [
+    18.0,
+    9.0
+   ],
+   "ridge_y": 7.1,
+   "note": "open-sided shed, ridge along x; saw blade centre (2.2, 0.78, 0.9) Godot, plane xy; log carriage on rails at z = 1.2 / 1.8 (Godot) from x = -8.6 to 8.6"
+  },
+  "Sawmill_Wheel": {
+   "category": "structure",
+   "tris": 1704,
+   "aabb_min": [
+    -0.95,
+    -2.5,
+    -2.5
+   ],
+   "aabb_max": [
+    0.95,
+    2.5,
+    2.5
+   ],
+   "size": [
+    1.9,
+    5.0,
+    5.0
+   ],
+   "materials": [
+    "RK_Rust",
+    "RK_Steel",
+    "RK_Wood_Cut",
+    "RK_Wood_Log",
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "axle centre (rotate about local x)",
+   "diameter": 5.0,
+   "width": 1.2,
+   "axle": "x",
+   "note": "overshot wheel: place the axle about 0.4 m beyond the flume outflow (Sawmill_Flume socket Socket_Outflow) and 2.6 m below it"
+  },
+  "Sawmill_Flume": {
+   "category": "structure",
+   "tris": 504,
+   "aabb_min": [
+    -0.8794,
+    -0.2588,
+    -5
+   ],
+   "aabb_max": [
+    0.8794,
+    1.58,
+    5.06
+   ],
+   "size": [
+    1.759,
+    1.839,
+    10.06
+   ],
+   "materials": [
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "ground at the footprint centre",
+   "sockets": {
+    "Socket_Outflow": [
+     0.0,
+     1.26,
+     -5.0
+    ]
+   },
+   "length": 10.0,
+   "height": 1.55,
+   "channel_bottom_y": 1.26,
+   "channel_width": 0.74,
+   "note": "open trough, water runs toward +Y (Godot -Z) and falls off the open end (Socket_Outflow); suggested wheel axle relative to the flume origin: Godot (0, -1.35, -5.4)"
+  },
+  "Log_Stack": {
+   "category": "structure",
+   "tris": 3936,
+   "aabb_min": [
+    -3.03,
+    -0.3014,
+    -1.2771
+   ],
+   "aabb_max": [
+    3.03,
+    1.7512,
+    1.2795
+   ],
+   "size": [
+    6.06,
+    2.053,
+    2.557
+   ],
+   "materials": [
+    "RK_Wood_Cut",
+    "RK_Wood_Log"
+   ],
+   "origin": "ground at the footprint centre",
+   "note": "cut logs along z (end grain faces Godot -Z / +Z)"
+  },
+  "Hut_Fen": {
+   "category": "structure",
+   "tris": 1448,
+   "aabb_min": [
+    -2.35,
+    -0.1445,
+    -2
+   ],
+   "aabb_max": [
+    2.35,
+    4.15,
+    1.988
+   ],
+   "size": [
+    4.7,
+    4.295,
+    3.988
+   ],
+   "materials": [
+    "RK_Glass",
+    "RK_Moss",
+    "RK_Rust",
+    "RK_Stone",
+    "RK_Wood_Log",
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "ground at the footprint centre"
+  },
+  "Ford_Gauge": {
+   "category": "service",
+   "tris": 252,
+   "aabb_min": [
+    -0.12,
+    -0.5,
+    -0.08
+   ],
+   "aabb_max": [
+    0.12,
+    1.64,
+    0.08
+   ],
+   "size": [
+    0.24,
+    2.14,
+    0.16
+   ],
+   "materials": [
+    "RK_Paint_Red",
+    "RK_Paint_White",
+    "RK_Rubber",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "ground at the footprint centre",
+   "height": 1.6,
+   "marks": "0.1 m red / white bands from y = 0 (bottom band red), black ticks every 0.5 m"
+  },
+  "Stage_Sign": {
+   "category": "service",
+   "tris": 84,
+   "aabb_min": [
+    -1.24,
+    -0.5,
+    -0.11
+   ],
+   "aabb_max": [
+    1.24,
+    2.28,
+    0.05
+   ],
+   "size": [
+    2.48,
+    2.78,
+    0.16
+   ],
+   "materials": [
+    "RK_Paint_White",
+    "RK_Rubber",
+    "RK_Sign_Face",
+    "RK_Wood_Plank"
+   ],
+   "origin": "ground at the footprint centre",
+   "text_face": {
+    "centre": [
+     0.0,
+     1.6,
+     -0.1001
+    ],
+    "size": [
+     2.4,
+     1.2
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "uv": "u = 0..1 left to right as read from the front, v = 0..1 bottom to top",
+    "material": "RK_Sign_Face"
+   },
+   "note": "blank yellow face toward Godot -Z (Blender +Y); the game writes the stage text"
+  },
+  "Service_Arch": {
+   "category": "service",
+   "tris": 3804,
+   "aabb_min": [
+    -5.93,
+    0,
+    -0.55
+   ],
+   "aabb_max": [
+    5.93,
+    5.5346,
+    0.55
+   ],
+   "size": [
+    11.86,
+    5.535,
+    1.1
+   ],
+   "materials": [
+    "RK_Paint_White",
+    "RK_Sign_Face",
+    "RK_Steel",
+    "RK_Stone"
+   ],
+   "origin": "road centre on the ground; road 10 m wide along z passes between the towers",
+   "road_width": 10.0,
+   "height": 5.5,
+   "clear_width": 10.26,
+   "banner": {
+    "centre": [
+     0.0,
+     4.475,
+     0.0
+    ],
+    "size": [
+     9.6,
+     0.85
+    ],
+    "faces": "both (Godot -Z and +Z)",
+    "front_face_z": -0.0251,
+    "back_face_z": 0.0251,
+    "material": "RK_Sign_Face",
+    "uv": "0..1 per face, u left to right as read, v bottom to top"
+   },
+   "note": "origin = road centre; towers centred at x = +-5.38"
+  },
+  "Service_Tent": {
+   "category": "service",
+   "tris": 1848,
+   "aabb_min": [
+    -3.09,
+    -0.0,
+    -2.09
+   ],
+   "aabb_max": [
+    3.09,
+    3.25,
+    2.09
+   ],
+   "size": [
+    6.18,
+    3.25,
+    4.18
+   ],
+   "materials": [
+    "RK_Paint_Red",
+    "RK_Paint_White",
+    "RK_Rubber",
+    "RK_Steel",
+    "RK_Tarp_Blue",
+    "RK_Tarp_Red"
+   ],
+   "origin": "ground at the footprint centre",
+   "footprint": [
+    6.0,
+    4.0
+   ],
+   "note": "open toward Godot -Z (Blender +Y); back wall at +Z"
+  },
+  "Recovery_Truck": {
+   "category": "service",
+   "tris": 2348,
+   "aabb_min": [
+    -1.58,
+    0,
+    -3.43
+   ],
+   "aabb_max": [
+    1.58,
+    3.7043,
+    3.28
+   ],
+   "size": [
+    3.16,
+    3.704,
+    6.71
+   ],
+   "materials": [
+    "RK_Glass",
+    "RK_Lamp",
+    "RK_Paint_Red",
+    "RK_Paint_White",
+    "RK_Paint_Yellow",
+    "RK_Rubber",
+    "RK_Steel"
+   ],
+   "origin": "ground at the footprint centre",
+   "note": "static prop (not drivable), front toward Godot -Z, wheels touch y = 0",
+   "wheels": [
+    [
+     -0.98,
+     0.55,
+     -1.75
+    ],
+    [
+     0.98,
+     0.55,
+     -1.75
+    ],
+    [
+     -0.98,
+     0.55,
+     1.6
+    ],
+    [
+     0.98,
+     0.55,
+     1.6
+    ]
+   ],
+   "wheel_radius": 0.55
+  },
+  "Tape_Post": {
+   "category": "service",
+   "tris": 24,
+   "aabb_min": [
+    -0.027,
+    -0.3,
+    -0.027
+   ],
+   "aabb_max": [
+    0.027,
+    1.1,
+    0.027
+   ],
+   "size": [
+    0.054,
+    1.4,
+    0.054
+   ],
+   "materials": [
+    "RK_Paint_White",
+    "RK_Wood_Plank"
+   ],
+   "origin": "ground at the footprint centre",
+   "sockets": {
+    "Socket_Tape": [
+     0.0,
+     1.05,
+     -0.0
+    ]
+   },
+   "height": 1.1
+  },
+  "Tyre_Stack": {
+   "category": "service",
+   "tris": 884,
+   "aabb_min": [
+    -0.3778,
+    -0.0638,
+    -0.3701
+   ],
+   "aabb_max": [
+    0.3651,
+    0.835,
+    0.3507
+   ],
+   "size": [
+    0.743,
+    0.899,
+    0.721
+   ],
+   "materials": [
+    "RK_Mud",
+    "RK_Paint_White",
+    "RK_Rubber"
+   ],
+   "origin": "ground at the footprint centre"
+  },
+  "Hay_Bale_Round": {
+   "category": "service",
+   "tris": 680,
+   "aabb_min": [
+    -0.6,
+    0,
+    -0.758
+   ],
+   "aabb_max": [
+    0.6,
+    1.498,
+    0.758
+   ],
+   "size": [
+    1.2,
+    1.498,
+    1.516
+   ],
+   "materials": [
+    "RK_Canvas"
+   ],
+   "origin": "ground at the footprint centre"
+  },
+  "Flag_Marker": {
+   "category": "service",
+   "tris": 116,
+   "aabb_min": [
+    -0.024,
+    -0.3,
+    -0.0254
+   ],
+   "aabb_max": [
+    0.412,
+    2.03,
+    0.0208
+   ],
+   "size": [
+    0.436,
+    2.33,
+    0.046
+   ],
+   "materials": [
+    "RK_Paint_White",
+    "RK_Paint_Yellow"
+   ],
+   "origin": "ground at the footprint centre"
+  },
+  "Spectator_Stand": {
+   "category": "service",
+   "tris": 468,
+   "aabb_min": [
+    -3.03,
+    0,
+    -1.125
+   ],
+   "aabb_max": [
+    3.03,
+    2.73,
+    1.2
+   ],
+   "size": [
+    6.06,
+    2.73,
+    2.325
+   ],
+   "materials": [
+    "RK_Wood_Plank",
+    "RK_Wood_Weathered"
+   ],
+   "origin": "ground at the footprint centre",
+   "width": 6.0,
+   "rows": [
+    {
+     "centre": [
+      0.0,
+      0.6,
+      -0.75
+     ],
+     "length": 5.8
+    },
+    {
+     "centre": [
+      0.0,
+      1.2,
+      -0.0
+     ],
+     "length": 5.8
+    },
+    {
+     "centre": [
+      0.0,
+      1.8,
+      0.75
+     ],
+     "length": 5.8
+    }
+   ],
+   "note": "three tiers (tops at y = 0.6 / 1.2 / 1.8) facing Godot -Z (Blender +Y); back rail to 2.72"
+  },
+  "Tree_Spruce_A_Low": {
+   "category": "tree",
+   "tris": 584,
+   "aabb_min": [
+    -1.5629,
+    -0.298,
+    -1.5373
+   ],
+   "aabb_max": [
+    1.4278,
+    18.0133,
+    1.5186
+   ],
+   "size": [
+    2.991,
+    18.311,
+    3.056
+   ],
+   "materials": [
+    "RK_Bark_Spruce",
+    "RK_Needle_Spruce"
+   ],
+   "origin": "ground at the trunk base",
+   "lod_of": "Tree_Spruce_A",
+   "use": "far LOD and shadow caster of Tree_Spruce_A",
+   "tri_pct_of_high": 22.0
+  },
+  "Tree_Spruce_B_Low": {
+   "category": "tree",
+   "tris": 332,
+   "aabb_min": [
+    -0.9911,
+    -0.2984,
+    -1.1793
+   ],
+   "aabb_max": [
+    1.0949,
+    12.2271,
+    0.9815
+   ],
+   "size": [
+    2.086,
+    12.526,
+    2.161
+   ],
+   "materials": [
+    "RK_Bark_Dead",
+    "RK_Bark_Spruce",
+    "RK_Needle_Spruce"
+   ],
+   "origin": "ground at the trunk base",
+   "lod_of": "Tree_Spruce_B",
+   "use": "far LOD and shadow caster of Tree_Spruce_B",
+   "tri_pct_of_high": 21.5
+  },
+  "Tree_Willow_Low": {
+   "category": "tree",
+   "tris": 767,
+   "aabb_min": [
+    -4.5623,
+    -0.2912,
+    -4.516
+   ],
+   "aabb_max": [
+    5.1947,
+    9.1482,
+    4.64
+   ],
+   "size": [
+    9.757,
+    9.439,
+    9.156
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Leaf_Willow"
+   ],
+   "origin": "ground at the trunk base",
+   "lod_of": "Tree_Willow",
+   "use": "far LOD and shadow caster of Tree_Willow",
+   "tri_pct_of_high": 21.6
+  },
+  "Tree_Alder_Low": {
+   "category": "tree",
+   "tris": 587,
+   "aabb_min": [
+    -3.6345,
+    -0.3302,
+    -3.9177
+   ],
+   "aabb_max": [
+    3.2469,
+    11.9359,
+    3.4918
+   ],
+   "size": [
+    6.881,
+    12.266,
+    7.409
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Leaf_Alder"
+   ],
+   "origin": "ground at the trunk base",
+   "lod_of": "Tree_Alder",
+   "use": "far LOD and shadow caster of Tree_Alder",
+   "tri_pct_of_high": 21.5
+  },
+  "Tree_Birch_Swamp_Low": {
+   "category": "tree",
+   "tris": 575,
+   "aabb_min": [
+    -2.8235,
+    -0.2642,
+    -2.3116
+   ],
+   "aabb_max": [
+    2.9789,
+    10.1683,
+    2.6525
+   ],
+   "size": [
+    5.802,
+    10.433,
+    4.964
+   ],
+   "materials": [
+    "RK_Bark_Birch",
+    "RK_Bark_Dark",
+    "RK_Leaf_Birch"
+   ],
+   "origin": "ground at the trunk base",
+   "lod_of": "Tree_Birch_Swamp",
+   "use": "far LOD and shadow caster of Tree_Birch_Swamp",
+   "tri_pct_of_high": 21.5
+  },
+  "Tree_Snag_Low": {
+   "category": "tree",
+   "tris": 122,
+   "aabb_min": [
+    -1.6674,
+    -0.3676,
+    -1.1124
+   ],
+   "aabb_max": [
+    1.211,
+    8.007,
+    0.8235
+   ],
+   "size": [
+    2.878,
+    8.375,
+    1.936
+   ],
+   "materials": [
+    "RK_Bark_Dark",
+    "RK_Bark_Dead"
+   ],
+   "origin": "ground at the trunk base",
+   "lod_of": "Tree_Snag",
+   "use": "far LOD and shadow caster of Tree_Snag",
+   "tri_pct_of_high": 20.5
+  }
+ }
+}

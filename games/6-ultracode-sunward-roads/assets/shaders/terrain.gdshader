@@ -21,6 +21,9 @@ uniform float map_half = 2048.0;
 // City ground mask (data/world/city_mask.png): R city, G paved lots, B park lawn. city_rect = x0, z0, width, depth.
 uniform sampler2D city_mask_tex : hint_default_black, filter_linear, repeat_disable;
 uniform vec4 city_rect = vec4(0.0, 0.0, 0.0, 0.0);
+// Murkholm Fen mask (data/world/rally_mask.png): R zone, G mud, B wet ground, A moss. rally_rect = x0, z0, width, depth.
+uniform sampler2D rally_mask_tex : hint_default_black, filter_linear, repeat_disable;
+uniform vec4 rally_rect = vec4(0.0, 0.0, 0.0, 0.0);
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 uniform float snow_line = 330.0;
 uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;
@@ -87,6 +90,13 @@ void fragment() {
 		}
 	}
 	float city = cm.r;
+	vec4 fen = vec4(0.0);
+	if (rally_rect.z > 0.0) {
+		vec2 fuv = (xz - rally_rect.xy) / rally_rect.zw;
+		if (all(greaterThanEqual(fuv, vec2(0.0))) && all(lessThanEqual(fuv, vec2(1.0)))) {
+			fen = texture(rally_mask_tex, fuv);
+		}
+	}
 
 	// ---- Layer weights and tints -------------------------------------------------------------------------
 	// Vale: meadows and a patchwork of fields (rotated grid cells with crop rows).
@@ -150,6 +160,12 @@ void fragment() {
 	vec3 meadow = mix(tint_meadow(nl, nd) * (0.85 + nf * 0.3), lawn, city);
 	vec3 t_grass = (meadow * g_vale + crop_tint * g_crop + tint_alpine(nm, nd) * g_alp
 			+ tint_coastal(nm) * g_coast) / max(w_grass, 0.0001);
+	if (fen.r > 0.0) {
+		// Fen: dark olive moss on the hummocks, tawny sedge on the wet flats.
+		vec3 moss = mix(vec3(0.035, 0.06, 0.018), vec3(0.06, 0.085, 0.025), nf) / set_grass.rgb;
+		vec3 sedge = mix(vec3(0.11, 0.095, 0.045), vec3(0.075, 0.08, 0.035), nd) / set_grass.rgb;
+		t_grass = mix(t_grass, mix(sedge, moss, smoothstep(0.15, 0.7, fen.a)), fen.r * 0.85);
+	}
 
 	float w_field = rw.r * field_mask * (1.0 - field_green) * flat_k;
 	float w_bare = rw.r * (1.0 - field_mask) * bare * flat_k;
@@ -180,6 +196,8 @@ void fragment() {
 	float lot = smoothstep(0.36, 0.52, cm.g + (nm - 0.5) * 0.5 + (nd - 0.5) * 0.08) * flat_k;
 	verge_k *= 1.0 - lot;
 	float keep = (1.0 - verge_k) * (1.0 - lot);
+	float mud = fen.g * (1.0 - steep);
+	keep *= 1.0 - mud;
 	float gmix = clamp(0.3 + nf * 0.45, 0.0, 1.0);
 	float w_dirt = w_bare * keep + verge_k * (1.0 - gmix);
 	vec3 t_dirt = (vec3(0.8, 0.78, 0.72) * w_bare * keep + (VERGE_SOIL / set_dirt.rgb) * verge_k * (1.0 - gmix)) / max(w_dirt, 0.0001);
@@ -202,6 +220,11 @@ void fragment() {
 	layer(tex_sand_a, tex_sand_n, set_sand, 0.9, w_sand * keep, t_sand, xz, gx, gy, ax, az, near, true, a_col, a_dn, a_ra);
 	layer(tex_snow_a, tex_snow_n, set_snow, 0.6, w_snow * keep, vec3(0.94 + nf * 0.06), xz, gx, gy, ax, az, near, true, a_col, a_dn, a_ra);
 	layer(tex_pebbles_a, tex_pebbles_n, set_pebbles, 0.7, w_pebbles * keep, mix(vec3(1.0), vec3(0.7, 0.7, 0.66), under), xz, gx, gy, ax, az, near, true, a_col, a_dn, a_ra);
+	if (mud > 0.004) {
+		// Fen mud: dark wet peat on the soil texture.
+		vec3 mud_tint = mix(vec3(0.05, 0.036, 0.022), vec3(0.085, 0.062, 0.04), nf * 0.6 + nd * 0.4) / set_dirt.rgb;
+		layer(tex_dirt_a, tex_dirt_n, set_dirt, 0.55, mud, mud_tint, xz * 1.3, gx * 1.3, gy * 1.3, ax, az, near, true, a_col, a_dn, a_ra);
+	}
 	// Rock and sandstone: top projection on gentle ground, the two side projections on steep faces.
 	float w_cliffs = (w_rock + w_sst) * keep;
 	if (w_cliffs > 0.004) {
@@ -248,6 +271,14 @@ void fragment() {
 	rough = mix(rough, 0.22, wetness * 0.4 + puddle * 0.6);
 	dn *= 1.0 - puddle * 0.85;
 
+	// Fen: wet ground darkens and glistens, the mud shines; rain fills the ruts and hollows sooner.
+	if (fen.r > 0.0) {
+		float wet_g = clamp(fen.b + mud * 0.6, 0.0, 1.0);
+		float fen_pud = smoothstep(0.55, 0.7, nd) * mud * (0.35 + 0.65 * wetness);
+		col *= 1.0 - wet_g * 0.22 - fen_pud * 0.2;
+		rough = mix(rough, 0.18, clamp(mud * 0.45 + wet_g * 0.15 + fen_pud * 0.7, 0.0, 1.0));
+		dn *= 1.0 - fen_pud * 0.8;
+	}
 	// World-space detail normal: tangential part of the accumulated offsets.
 	vec3 wn = normalize(n + (dn - n * dot(dn, n)) * 1.15);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);

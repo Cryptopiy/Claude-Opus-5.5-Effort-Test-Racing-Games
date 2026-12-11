@@ -24,7 +24,7 @@ func _ready() -> void:
 		var card := _make_card(i)
 		list.add_child(card)
 		cards.append(card)
-	var dp := Style.panel(Style.PANEL, 14, 22)
+	var dp := Style.panel(Style.PANEL, 8, 22)
 	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(dp)
 	_detail = Style.vbox(12)
@@ -45,7 +45,7 @@ func refresh() -> void:
 		(b.find_child("Tag", true, false) as Control).visible = cur
 		(b.find_child("Strip", false, false) as Control).visible = cur
 		(b.find_child("Name", true, false) as Label).add_theme_color_override("font_color", Style.GOLD if cur else Style.TEXT)
-		var st := Style.box(Color(0.16, 0.11, 0.08, 0.96) if cur else Style.CARD, 10, 2 if cur else 1, Color(Style.ACCENT, 0.7) if cur else Style.LINE, 8)
+		var st := Style.box(Style.PANEL_HI if cur else Style.CARD, 6, 1, Color(Style.ACCENT, 0.8) if cur else Style.LINE, 8)
 		b.add_theme_stylebox_override("normal", st)
 	show_car(Game.current_car_index)
 
@@ -60,8 +60,8 @@ func _make_card(i: int) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(420, 74)
 	b.focus_mode = Control.FOCUS_ALL
-	var hover := Style.box(Style.PANEL_HI, 10, 1, Color(1, 1, 1, 0.14), 8)
-	b.add_theme_stylebox_override("normal", Style.box(Style.CARD, 10, 1, Style.LINE, 8))
+	var hover := Style.box(Style.PANEL_HI, 6, 1, Color(1, 1, 1, 0.2), 8)
+	b.add_theme_stylebox_override("normal", Style.box(Style.CARD, 6, 1, Style.LINE, 8))
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)
 	b.add_theme_stylebox_override("hover_pressed", hover)
@@ -77,12 +77,12 @@ func _make_card(i: int) -> Button:
 	var v := Style.vbox(0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	var nm := Style.label(d.display_name, 25, Style.TEXT, 700)
+	var nm := Style.label(d.display_name, 24, Style.TEXT, 600)
 	nm.name = "Name"
 	v.add_child(nm)
 	v.add_child(Style.label("%s  ·  %s" % [d.category, d.drivetrain_name()], 17, Style.TEXT_DIM))
 	h.add_child(v)
-	var tag := Style.caps("Driving", 15, Style.ACCENT)
+	var tag := Style.caps("Driving", 14, Style.ACCENT)
 	tag.name = "Tag"
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(tag)
@@ -131,7 +131,7 @@ func show_car(i: int) -> void:
 	var top := Style.hbox(16)
 	var tv := Style.vbox(2)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.add_child(Style.label(d.display_name, 44, Style.TEXT, 700, 1))
+	tv.add_child(Style.label(d.display_name, 36, Style.TEXT, 600, 1))
 	tv.add_child(Style.label("%s  ·  %s  ·  %s" % [d.category, d.year_style, d.drivetrain_name()], 21, Style.TEXT_DIM, 500))
 	top.add_child(tv)
 	var badge := Style.class_badge(Tuning.class_for(r["pi"]), r["pi"], 30)
@@ -159,7 +159,7 @@ func show_car(i: int) -> void:
 		var cell := Style.vbox(0)
 		cell.custom_minimum_size = Vector2(190, 0)
 		cell.add_child(Style.caps(s[0], 15, Style.TEXT_FAINT))
-		cell.add_child(Style.label(s[1], 28, Style.TEXT, 700))
+		cell.add_child(Style.label(s[1], 24, Style.TEXT, 600))
 		grid.add_child(cell)
 	_detail.add_child(grid)
 	_detail.add_child(Style.spacer(2))
@@ -172,7 +172,7 @@ func show_car(i: int) -> void:
 	_detail.add_child(blurb)
 	_detail.add_child(Style.expander())
 	if i == Game.current_car_index:
-		_detail.add_child(Style.caps("You are driving this car", 18, Style.ACCENT))
+		_detail.add_child(Style.caps("You are driving this car", 15, Style.TEXT_DIM))
 	else:
 		_detail.add_child(Style.hint_bar([["Enter", "Drive the %s" % d.display_name]]))
 
@@ -188,7 +188,7 @@ static func stat_row(text: String, v: float) -> HBoxContainer:
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.set_values(v / 10.0, v / 10.0)
 	row.add_child(bar)
-	var n := Style.label("%.1f" % v, 20, Style.TEXT, 700)
+	var n := Style.label("%.1f" % v, 20, Style.TEXT, 600)
 	n.custom_minimum_size = Vector2(48, 0)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(n)

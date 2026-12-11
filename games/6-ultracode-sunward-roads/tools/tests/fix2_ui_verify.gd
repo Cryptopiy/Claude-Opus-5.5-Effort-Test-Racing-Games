@@ -308,11 +308,11 @@ func _part_tach() -> void:
 	var speedo: Control = hud.get("speedo")
 	var cat := Game.get_car_catalog()
 	var worst_gap := INF
+	var inside := true
 	for i in cat.size():
 		Game.spawn_car(i, true)
 		await _wait(2.6)
-		var r := speedo.get_global_rect()
-		var crop := Rect2(r.position + Vector2(40, 20), Vector2(320, 250))
+		var crop := speedo.get_global_rect()
 		await shot("tach_%02d_%s_unlit" % [i + 1, cat[i].id], crop, 2)
 		speedo.set("_lamps", PackedFloat32Array([30.0, 30.0, 30.0]))
 		await _wait(0.2)
@@ -320,39 +320,40 @@ func _part_tach() -> void:
 		speedo.set("_lamps", PackedFloat32Array([0.0, 0.0, 0.0]))
 		var gap := _tach_gap(speedo)
 		worst_gap = minf(worst_gap, gap)
-		log_line("%s max_disp %d: min gap numeral<->lamp %.1f px" % [cat[i].display_name, int(speedo.call("_max_disp")), gap])
-	check(worst_gap > 1.0, "no tach numeral touches an assist lamp on any car (worst gap %.1f px)" % worst_gap)
+		for k in 3:
+			inside = inside and Rect2(Vector2.ZERO, speedo.size).encloses(speedo.call("lamp_rect", k))
+		log_line("%s max_disp %d: min gap lamp<->digits / gear / rev arc %.1f px" % [cat[i].display_name, int(speedo.call("_max_disp")), gap])
+	var lamp_size: Vector2 = speedo.get("LAMP_SIZE")
+	var widest := 0.0
+	for nm: String in speedo.get("LAMP_NAMES"):
+		widest = maxf(widest, Style3.text_width(nm, Style3.SIZE_MICRO, 700, false, 1))
+	check(worst_gap > 1.0, "no assist lamp touches the speed, the gear or the rev arc on any car (worst gap %.1f px)" % worst_gap)
+	check(inside and widest <= lamp_size.x, "assist lamps stay inside the read-out and their text fits the slot (%.1f of %.0f px)" % [widest, lamp_size.x])
 	Game.spawn_car(0, true)
 	car_input(true)
 
 
-## Smallest distance between a numeral glyph box and a lamp rect (negative = overlap), same maths as hud_speedo.gd.
+## Smallest distance between an assist-lamp slot and the other parts of the read-out (speed digits, gear, rev
+## arc with its ticks); negative = overlap. Uses the rects hud_speedo.gd publishes.
 func _tach_gap(sp: Control) -> float:
-	var Style := preload("res://scripts/ui/ui_style.gd")
 	var c: Vector2 = sp.call("_center")
-	var ra := float(sp.get("R")) - 26.0
+	var rad := float(sp.get("R"))
 	var maxd: float = sp.call("_max_disp")
-	var lamp_size: Vector2 = sp.get("LAMP_SIZE")
-	var lamps: Array[Rect2] = []
-	for i in 3:
-		var lc := c + Vector2((i - 1) * float(sp.get("LAMP_DX")), float(sp.get("LAMP_Y")))
-		lamps.append(Rect2(lc - lamp_size * 0.5, lamp_size).grow(2.0))
-	var f := Style.font(600, true)
+	var parts: Array[Rect2] = [sp.call("digits_rect"), sp.call("gear_rect")]
+	var a0: float = sp.call("_angle", 0.0)
+	var a1: float = sp.call("_angle", maxd)
+	for i in 73:
+		var a := lerpf(a0, a1, i / 72.0)
+		var dir := Vector2(cos(a), sin(a))
+		parts.append(Rect2(c + dir * (rad - 8.0), Vector2.ZERO).expand(c + dir * (rad + 3.0)))
 	var best := INF
-	var rpm := 0.0
-	while rpm <= maxd + 1.0:
-		var a: float = sp.call("_angle", rpm)
-		var tp := c + Vector2(cos(a), sin(a)) * (ra - 42.0)
-		var txt := str(int(rpm / 1000.0))
-		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-		var cap := f.get_ascent(21) * 0.72
-		var g := Rect2(Vector2(tp.x - w * 0.5, tp.y + 8.0 - cap), Vector2(w, cap + 1.5))
-		for l in lamps:
+	for i in 3:
+		var l: Rect2 = (sp.call("lamp_rect", i) as Rect2).grow(2.0)
+		for g in parts:
 			var dx := maxf(maxf(l.position.x - g.end.x, g.position.x - l.end.x), 0.0)
 			var dy := maxf(maxf(l.position.y - g.end.y, g.position.y - l.end.y), 0.0)
 			var gap := Vector2(dx, dy).length() if (dx > 0.0 or dy > 0.0) else -minf(minf(g.end.x, l.end.x) - maxf(g.position.x, l.position.x), minf(g.end.y, l.end.y) - maxf(g.position.y, l.position.y))
 			best = minf(best, gap)
-		rpm += 1000.0
 	return best
 
 
@@ -362,7 +363,7 @@ func _swatches_selected(paint: Node) -> PackedStringArray:
 	var out: PackedStringArray = []
 	for sw: Button in paint.get("_swatches"):
 		var sb := sw.get_theme_stylebox("normal") as StyleBoxFlat
-		if sb != null and sb.border_width_left >= 4:
+		if sb != null and sb.border_width_left >= 3:
 			out.append(sw.tooltip_text)
 	return out
 
@@ -524,13 +525,12 @@ func _part_console() -> void:
 # ------------------------------------------------------------------ p20 world map labels
 
 func _map_overlaps(wm: Node, with_pin: bool) -> int:
-	var Style := preload("res://scripts/ui/ui_style.gd")
 	var pos: Array = wm.get("_region_pos")
 	var fs: int = wm.call("_region_font_size")
 	var n := 0
 	for i in pos.size():
 		var nm := String(WorldLayout.REGIONS[i]["name"]).to_upper()
-		var tw := Style.text_width(nm, fs, 700, false, 6)
+		var tw: float = wm.call("_region_width", nm, fs)
 		var rr: Rect2 = wm.call("_region_rect", pos[i], tw, fs)
 		var hits: PackedStringArray = []
 		for sp: Node2D in wm.get("_sprites"):
@@ -1229,8 +1229,10 @@ func _part_phototime() -> void:
 
 # ------------------------------------------------------------------ q11 garage at night
 
-## Screen rect of the player car (projected body box), shrunk to its middle.
-func _car_rect(cam: Camera3D) -> Rect2i:
+## Rect of the player car in frame pixels (projected body box, shrunk to its middle). unproject_position answers
+## in canvas units (the 1920x1080 design size), the captured frame is in window pixels: in a window of another
+## size (fullscreen on a 1440p monitor) the unscaled rect lay on the paint panel instead of the car.
+func _car_rect(cam: Camera3D, frame: Vector2i) -> Rect2i:
 	var car := Game.player_car
 	var bs := car.data.body_size
 	var t := car.global_transform
@@ -1240,7 +1242,9 @@ func _car_rect(cam: Camera3D) -> Rect2i:
 		var sp := cam.unproject_position(t * local)
 		r = Rect2(sp, Vector2.ZERO) if i == 0 else r.expand(sp)
 	var inner := Rect2(r.get_center() - r.size * 0.25, r.size * 0.5)
-	return Rect2i(inner).intersection(Rect2i(Vector2i.ZERO, get_viewport().get_texture().get_size()))
+	var k := Vector2(frame) / get_viewport().get_visible_rect().size
+	inner = Rect2(inner.position * k, inner.size * k)
+	return Rect2i(inner).intersection(Rect2i(Vector2i.ZERO, frame))
 
 
 func _part_nightgarage() -> void:
@@ -1277,11 +1281,11 @@ func _part_nightgarage() -> void:
 			await _wait(1.6)
 			var img := await _frame()
 			img.save_png(dir.path_join("q11_%s_%s.png" % [cs[0], col]))
-			var rr := _car_rect(cam)
+			var rr := _car_rect(cam, img.get_size())
 			var mc := _mean_color(img, rr)
 			results["%s_%s" % [cs[0], col]] = mc
 			var key_l: OmniLight3D = g.get("_key_light")
-			log_line("%s %s: car rect %s mean (%.3f, %.3f, %.3f) luma %.3f key light %s %.2f" % [cs[0], col, str(rr), mc.r, mc.g, mc.b, mc.get_luminance(),
+			log_line("%s %s: frame %s, view %s, car rect %s mean (%.3f, %.3f, %.3f) luma %.3f key light %s %.2f" % [cs[0], col, str(img.get_size()), str(get_viewport().get_visible_rect().size), str(rr), mc.r, mc.g, mc.b, mc.get_luminance(),
 				str(key_l.visible if key_l else false), key_l.light_energy if key_l else 0.0])
 		await key(KEY_F1)
 		await _wait(0.3)
@@ -1471,7 +1475,7 @@ func _part_telemetry() -> void:
 	car_input(true)
 
 
-# ------------------------------------------------------------------ q15 minimap region plate
+# ------------------------------------------------------------------ q15 minimap road / region names
 
 func _part_minimap() -> void:
 	var mm: Control = Game.hud.get("minimap")
@@ -1483,11 +1487,11 @@ func _part_minimap() -> void:
 		await _wait(1.0)
 		var rl: Label = mm.get("_region_label")
 		var road: Label = mm.get("_road_label")
-		var pw := float(mm.get("_plate_w"))
-		var tw := Style3.text_width(rl.text, 20, 700, false, 3)
-		var map_px := float(mm.get("MAP"))
-		var pad := float(mm.get("PAD"))
-		var plate := Rect2(mm.global_position + Vector2(pad + map_px * 0.5 - pw * 0.5, map_px + pad * 2.0 + 4.0), Vector2(pw, 58.0))
+		# The two name lines under the map: their text box (canvas px) must be on screen and inside the labels.
+		var names: Rect2 = mm.call("labels_rect")
+		var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+		var fits := screen.encloses(names) and rl.get_global_rect().grow(1.0).encloses(Rect2(names.position.x, rl.global_position.y, names.size.x, 1.0)) \
+			and not rl.clip_text and not road.clip_text
 		# Label pixels = difference between a frame with and without the two labels.
 		get_tree().paused = true
 		await _wait(0.2)
@@ -1495,23 +1499,25 @@ func _part_minimap() -> void:
 		rl.visible = false
 		road.visible = false
 		await get_tree().process_frame
+		await get_tree().process_frame
 		var b := await _frame()
 		rl.visible = true
 		road.visible = true
 		get_tree().paused = false
+		var sc := Vector2(a.get_size()) / screen.size
+		var plate := Rect2(names.position * sc, names.size * sc).grow(4.0)
 		var outside := 0
 		var total := 0
-		var box := Rect2i(plate.grow(40.0)).intersection(Rect2i(Vector2i.ZERO, a.get_size()))
-		var inner := plate.grow(-2.0)
+		var box := Rect2i(plate.grow(60.0)).intersection(Rect2i(Vector2i.ZERO, a.get_size()))
 		for y in range(box.position.y, box.end.y):
 			for x in range(box.position.x, box.end.x):
-				if absf(a.get_pixel(x, y).get_luminance() - b.get_pixel(x, y).get_luminance()) > 0.2:
+				if absf(a.get_pixel(x, y).get_luminance() - b.get_pixel(x, y).get_luminance()) > 0.12:
 					total += 1
-					if not inner.has_point(Vector2(x, y)):
+					if not plate.has_point(Vector2(x, y)):
 						outside += 1
-		log_line("%s: label '%s' %.1f px, road '%s', plate %.1f px at %s, label pixels %d, outside the plate %d" % [c[0], rl.text, tw, road.text, pw, str(plate), total, outside])
-		await shot("q15_%s_zoom3x" % rl.text.to_lower().replace(" ", "_"), Rect2(plate.position - Vector2(30, 30), plate.size + Vector2(60, 50)), 3)
-		check(rl.text == c[1] and pw >= tw + 36.0 and outside == 0 and total > 200, "%s: region name inside its plate (%d of %d label pixels outside)" % [c[1], outside, total])
+		log_line("%s: region '%s', road '%s', names box %s (frame %s), label pixels %d, outside the box %d" % [c[0], rl.text, road.text, str(names), str(a.get_size()), total, outside])
+		await shot("q15_%s_zoom3x" % rl.text.to_lower().replace(" ", "_"), Rect2(plate.position - Vector2(40, 30), plate.size + Vector2(80, 50)), 3)
+		check(rl.text == c[1] and fits and outside == 0 and total > 60, "%s: region name under the minimap, on screen and not clipped (%d of %d label pixels outside)" % [c[1], outside, total])
 	hold = false
 	car_input(true)
 

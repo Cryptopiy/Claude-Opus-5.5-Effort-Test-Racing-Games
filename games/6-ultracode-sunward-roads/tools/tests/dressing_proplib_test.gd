@@ -7,6 +7,9 @@ extends Node
 ## Prints PROPLIB_OK / PROPLIB_FAIL.
 
 const PropLibrary := preload("res://scripts/world/prop_library.gd")
+## Parts hung under their placement point instead of standing on the ground: the awning under its fixing line on a
+## wall, the timber bridge deck under the road surface and the trestle under the deck. Their top is the origin.
+const HANGING := ["City_Awning", "Bridge_Timber_Deck", "Bridge_Timber_Trestle"]
 
 
 func _ready() -> void:
@@ -22,6 +25,8 @@ func _ready() -> void:
 			tris += (idx.size() if not idx.is_empty() else (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
 		total_tris += tris
 		var ok := tris > 0 and bb.size.length() > 0.2 and bb.position.y < 0.6 and bb.end.y > 0.05
+		if name in HANGING:
+			ok = tris > 0 and bb.size.length() > 0.2 and absf(bb.end.y) < 0.05 and bb.position.y < -0.1
 		print("  %-20s %s tris=%5d size=(%.1f, %.1f, %.1f) y=[%.1f, %.1f]%s" % [name, "placeholder" if PropLibrary.is_placeholder(name) else "kit", tris,
 			bb.size.x, bb.size.y, bb.size.z, bb.position.y, bb.end.y, "" if ok else "  <-- BAD"])
 		if not ok:

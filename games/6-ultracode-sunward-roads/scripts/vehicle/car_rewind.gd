@@ -104,6 +104,9 @@ func is_rewinding() -> bool:
 
 
 func _event_refuses() -> bool:
+	if Game.police_refuses(&"rewind", _refused):
+		_refused = true
+		return true
 	var acts: Node = Game.activities
 	if acts == null or not acts.has_method(&"rewind_blocked") or not bool(acts.call(&"rewind_blocked")):
 		return false
@@ -216,12 +219,10 @@ func _obstacles(at: Vector3) -> Array[Dictionary]:
 		for o: Dictionary in t.call(&"obstacles_near", at, reach):
 			out.append({"position": o["position"], "velocity": (o["heading"] as Vector3) * float(o["speed"]),
 				"length": float(o.get("length", 4.5)), "width": float(o.get("width", 1.9))})
-	var acts: Node = Game.activities
-	if acts != null and acts.has_method(&"get_ai_cars"):
-		for c: CarController in acts.call(&"get_ai_cars"):
-			if c != car and is_instance_valid(c) and c.global_position.distance_to(at) < reach:
-				out.append({"position": c.global_position, "velocity": c.linear_velocity,
-					"length": c.data.body_size.z if c.data else 4.5, "width": c.data.body_size.x if c.data else 1.9})
+	for c: CarController in Game.ai_cars():
+		if c != car and is_instance_valid(c) and c.global_position.distance_to(at) < reach:
+			out.append({"position": c.global_position, "velocity": c.linear_velocity,
+				"length": c.data.body_size.z if c.data else 4.5, "width": c.data.body_size.x if c.data else 1.9})
 	return out
 
 

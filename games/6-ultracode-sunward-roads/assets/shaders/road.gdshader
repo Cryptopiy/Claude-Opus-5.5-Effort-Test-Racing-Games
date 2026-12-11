@@ -23,6 +23,9 @@ instance uniform vec4 city_a = vec4(0.0);     // Velmora streets (marking 4/5): 
 
 uniform sampler2D noise_detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_large : filter_linear_mipmap, repeat_enable;
+// Murkholm Fen mask (data/world/rally_mask.png, see terrain.gdshader): G mud on the rally roads, B wet ground.
+uniform sampler2D rally_mask_tex : hint_default_black, filter_linear, repeat_disable;
+uniform vec4 rally_rect = vec4(0.0, 0.0, 0.0, 0.0);
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 uniform float snow_cover : hint_range(0.0, 1.0) = 0.0;
 // Detail layer (second fetch + normal map) fades out between these distances; (0, 0) switches it off.
@@ -311,6 +314,22 @@ void fragment() {
 		if (surface_kind == 2) {
 			float strip = (1.0 - smoothstep(0.15, 0.4, abs(x))) * smoothstep(0.4, 0.6, nd);
 			col = mix(col, VERGE_GRASS * (0.9 + nf * 0.5), strip * 0.7);
+		}
+		// Fen roads: churned peat mud in the mud baths and soft sections, darkest and glossiest in the ruts.
+		if (rally_rect.z > 0.0) {
+			vec2 fuv = (xz - rally_rect.xy) / rally_rect.zw;
+			if (all(greaterThanEqual(fuv, vec2(0.0))) && all(lessThanEqual(fuv, vec2(1.0)))) {
+				vec4 fen = texture(rally_mask_tex, fuv);
+				float m = clamp(fen.g * (0.7 + rut * 0.5) + (nd - 0.5) * 0.3 * fen.g, 0.0, 1.0);
+				if (m > 0.004) {
+					vec3 mud_col = pow(mix(vec3(0.25, 0.19, 0.13), vec3(0.16, 0.115, 0.075), nf * 0.6 + nd * 0.4), vec3(2.2));
+					col = mix(col, mud_col * (1.0 - rut * 0.25), m);
+					rough = mix(rough, mix(0.5, 0.3, rut), m);
+					dn *= 1.0 - m * 0.35;
+					puddle_bias += m * rut * 0.08;
+				}
+				col *= 1.0 - fen.b * 0.15;
+			}
 		}
 		// The edge of an unpaved road melts into the verge ground (same as the terrain beside it).
 		float irr = (nd - 0.5) * 0.6 + (nf - 0.5) * 0.3;

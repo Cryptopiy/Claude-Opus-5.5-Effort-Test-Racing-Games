@@ -37,14 +37,25 @@ const KITS := {
 		"City_Sign_Bus", "City_Roof_Unit_A", "City_Roof_Unit_B", "City_Roof_Tank", "City_Awning", "Hero_Crown_Tower",
 		"Hero_Town_Hall", "Hero_Cathedral", "Hero_Station", "Hero_Theatre", "Hero_Galleria", "Hero_Hospital", "Hero_Arena",
 		"Hero_Museum", "Hero_School", "Hero_Dealer", "Hero_Tower_Prism", "Hero_Tower_Twin", "Hero_Clock_Pavilion"],
+	## Murkholm Fen (tools/blender/rally/rally_kit.py): fen trees and plants, timber, sawmill, rally furniture.
+	"rally_kit.glb": ["Tree_Spruce_A", "Tree_Spruce_B", "Tree_Willow", "Tree_Alder", "Tree_Birch_Swamp", "Tree_Snag",
+		"Stump_Roots", "Log_Fallen", "Reeds_Tall", "Sedge_Tuft", "Moss_Hummock", "Lily_Pads", "Fern_Clump",
+		"Corduroy_Section", "Bridge_Timber_Deck", "Bridge_Timber_Rail", "Bridge_Timber_Trestle", "Boardwalk_Section",
+		"Pier_Fishing", "Sawmill_Shed", "Sawmill_Wheel", "Sawmill_Flume", "Log_Stack", "Hut_Fen", "Ford_Gauge", "Stage_Sign",
+		"Service_Arch", "Service_Tent", "Recovery_Truck", "Tape_Post", "Tyre_Stack", "Hay_Bale_Round", "Flag_Marker",
+		"Spectator_Stand"],
 }
+## Low levels that ship inside a kit as top-level "<Tree>_Low" objects (pre-merged by tools/bake_props.gd like the
+## kit props; PropLibrary.low() loads them).
+const KIT_LODS := {"rally_kit.glb": ["Tree_Spruce_A_Low", "Tree_Spruce_B_Low", "Tree_Willow_Low", "Tree_Alder_Low",
+	"Tree_Birch_Swamp_Low", "Tree_Snag_Low"]}
 ## Detail levels of the nature kit (tools/blender/props/nature_lod.py, objects "<Prop>_Cards" and "<Prop>_Low"),
 ## pre-merged by tools/bake_props.gd like the kit props. CARD_PROPS: prop -> leaf atlas of its cards.
 const LOD_KIT := "nature_lod.glb"
 const CARD_PROPS := {"Tree_Oak_A": "broad", "Tree_Oak_B": "broad", "Tree_Poplar": "broad", "Tree_Birch": "broad",
 	"Tree_Olive": "broad", "Tree_Pine_A": "needle", "Tree_Pine_B": "needle", "Bush_A": "broad", "Bush_B": "broad"}
 const LOW_PROPS := ["Tree_Oak_A", "Tree_Oak_B", "Tree_Poplar", "Tree_Birch", "Tree_Olive", "Tree_Pine_A", "Tree_Pine_B",
-	"Tree_Palm", "Tree_Dead"]
+	"Tree_Palm", "Tree_Dead", "Tree_Spruce_A", "Tree_Spruce_B", "Tree_Willow", "Tree_Alder", "Tree_Birch_Swamp", "Tree_Snag"]
 ## How far leaf-shell normals lean towards "away from the crown centre" (foliage.gdshader crown.w).
 const CROWN_PUFF := 0.72
 ## Kit materials whose name contains one of these are treated as foliage (wind + tint).
@@ -202,8 +213,12 @@ static func lod_names() -> PackedStringArray:
 	var out := PackedStringArray()
 	for n: String in CARD_PROPS:
 		out.append(n + "_Cards")
+	var kit_lods: Array = []
+	for k: String in KIT_LODS:
+		kit_lods.append_array(KIT_LODS[k])
 	for n: String in LOW_PROPS:
-		out.append(n + "_Low")
+		if not (n + "_Low") in kit_lods:
+			out.append(n + "_Low")
 	return out
 
 
@@ -378,7 +393,7 @@ static func _adapt_foliage(name: String, m: Mesh) -> void:
 			fm.set_shader_parameter("crown", am.get_meta(&"crown"))
 			fm.set_shader_parameter("crown_ky", am.get_meta(&"crown_ky", 1.0))
 		elif not leaf and mat_name.contains("bark"):
-			var bark := "bark_birch" if mat_name.contains("birch") else ("bark_pine" if mat_name.contains("pine") or mat_name.contains("palm") else "bark_oak")
+			var bark := "bark_birch" if mat_name.contains("birch") else ("bark_pine" if mat_name.contains("pine") or mat_name.contains("palm") or mat_name.contains("spruce") else "bark_oak")
 			var mean := PbrLibrary.mean(bark)
 			fm.set_shader_parameter("detail_tex", PbrLibrary.albedo(bark))
 			# kit UVs are box-projected at 2 m per unit (tools/blender/props/nature_kit.py finish())

@@ -15,7 +15,7 @@ var _apply: Button
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", Style.box(Style.PANEL, 14, 1, Style.LINE, 18))
+	add_theme_stylebox_override("panel", Style.box(Style.PANEL, 8, 1, Style.LINE, 18))
 	var page := Style.vbox(10)
 	add_child(page)
 	var sc := Style.scroll()
@@ -23,9 +23,9 @@ func _ready() -> void:
 	var list := Style.vbox(2)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(list)
-	var neutral := Style.box(Color(1, 1, 1, 0.16), 4, 0, Style.LINE, 0)
-	neutral.content_margin_top = 4
-	neutral.content_margin_bottom = 4
+	var neutral := Style.box(Color(1, 1, 1, 0.16), 2, 0, Style.LINE, 0)
+	neutral.content_margin_top = 2
+	neutral.content_margin_bottom = 2
 	for key: String in Tuning.TUNE_SPEC:
 		var spec: Array = Tuning.TUNE_SPEC[key]
 		var s := Style.slider_row(Actions.tune_label(key), float(spec[0]), float(spec[1]), 0.002 if key == "ride_height" else 0.01, float(spec[2]),
@@ -47,7 +47,7 @@ func _ready() -> void:
 	_help = Style.label("", 19, Style.TEXT_DIM)
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(_help)
-	var cp := Style.panel(Style.CARD, 10, 10)
+	var cp := Style.panel(Style.CARD, 6, 10)
 	_compare = Style.label("", 20, Style.TEXT, 500)
 	_compare.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cp.add_child(_compare)

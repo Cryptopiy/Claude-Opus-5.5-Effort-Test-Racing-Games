@@ -1,0 +1,29 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/police/police_level.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+level = 1
+title = "Stop order"
+max_units = 1
+patrol_weight = 1.0
+interceptor_weight = 0.0
+suv_weight = 0.0
+reinforce_delay = 10.0
+nudge = false
+pit = false
+box_in = false
+head_on = false
+roadblocks = false
+spikes = false
+helicopter = false
+attack_cooldown = 14.0
+roadblock_interval = 60.0
+heat_rate = 0.0
+lose_time = 5.0
+search_time = 14.0
+cooldown_time = 6.0
+arrest_rate = 0.34
+fine_multiplier = 1.0
+escape_reward = 150

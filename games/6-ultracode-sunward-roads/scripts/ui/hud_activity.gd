@@ -1,23 +1,27 @@
 extends Control
-## Activity HUD (Game.activity_update / activity_finished contract): live panel top-centre that hides
-## 1.5 s after the last update, a result banner on finish, and a camera flash + viewfinder frame when a
-## speed trap completes.
+## Activity HUD (Game.activity_update / activity_finished contract): a compact live block top-centre (title,
+## value, one detail line, thin progress bar) that hides 1.5 s after the last update, and a compact result
+## block under it on finish (event, score, medal / place, personal best, credits). No full-screen effects:
+## a speed trap only tints its score for a moment (flash()).
 
 signal banner_started()
 
 const Style := preload("res://scripts/ui/ui_style.gd")
 const Icons := preload("res://scripts/ui/hud_icons.gd")
 
-const PANEL_W := 640.0
-const PANEL_H := 118.0
-const MAX_W := 980.0
+const PANEL_W := 250.0
+const MAX_W := 900.0
+const PANEL_Y := 22.0
 const HIDE_AFTER := 1.5
-const BANNER_IN := 0.35
-const BANNER_HOLD := 4.0
-const BANNER_OUT := 0.5
-const FLASH_TIME := 0.55
+const BANNER_Y := 118.0
+const BANNER_IN := 0.3
+const BANNER_HOLD := 3.4
+const BANNER_OUT := 0.6
+const FLASH_TIME := 0.5
 
 var _info: Dictionary = {}
+## Detail line of the live block (the event title is not repeated in it).
+var _sec: String = ""
 var _since: float = 99.0
 var _alpha: float = 0.0
 var _kinds: Dictionary = {}
@@ -27,25 +31,17 @@ var _result_kind: String = ""
 var _place := Vector2i.ZERO
 var _rt: float = -1.0
 var _flash: float = 0.0
-var _t: float = 0.0
-var _flash_layer: Control
 var _panel_w: float = 0.0
 var _dirty: bool = true
 var _alpha_drawn: float = -1.0
 var _banner_was: bool = false
+## Process frame in which the shown result arrived (notifications.gd drops the toast that repeats it).
+var _result_frame: int = -1
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# The flash sits above every other HUD element.
-	_flash_layer = Control.new()
-	_flash_layer.name = "Flash"
-	_flash_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_flash_layer.z_index = 100
-	add_child(_flash_layer)
-	_flash_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_flash_layer.draw.connect(_draw_flash)
 	Game.activity_update.connect(_on_update)
 	Game.activity_finished.connect(_on_finished)
 
@@ -56,6 +52,10 @@ func _on_update(info: Dictionary) -> void:
 		return
 	if info != _info:
 		_dirty = true
+		_sec = String(info.get("secondary", ""))
+		var head := String(info.get("title", "")) + "  ·  "
+		if head.length() > 5 and _sec.to_lower().begins_with(head.to_lower()):
+			_sec = _sec.substr(head.length())
 	_info = info
 	_since = 0.0
 	if info.has("id"):
@@ -70,23 +70,31 @@ func _on_finished(activity_id: String, result: Dictionary) -> void:
 	_place = _race_place(result, _result_kind)
 	_dirty = true
 	_rt = 0.0
+	_result_frame = Engine.get_process_frames()
 	_since = maxf(_since, HIDE_AFTER)
 	banner_started.emit()
 	if _result_kind == "speed_trap":
 		flash()
 
 
+## Brief accent tint of the result score (the speed-trap "shutter").
 func flash() -> void:
 	_flash = FLASH_TIME
 
 
-## True while the result banner is on screen (the region popup waits for it).
+## True while the result block is on screen (the region line waits for it).
 func banner_visible() -> bool:
 	return _rt >= 0.0
 
 
+## True when a toast with this title / kind only repeats the result that arrived in this frame.
+func repeats_result(title: String, kind: StringName) -> bool:
+	if _rt < 0.0 or _result_frame != Engine.get_process_frames():
+		return false
+	return (kind == &"activity" and title == String(_result.get("title", ""))) or (kind == &"collectible" and _result_kind == "collectible")
+
+
 func _process(delta: float) -> void:
-	_t += delta
 	_since += delta
 	var want := 1.0 if _since < HIDE_AFTER else 0.0
 	_alpha = move_toward(_alpha, want, delta * (6.0 if want > _alpha else 3.0))
@@ -96,9 +104,7 @@ func _process(delta: float) -> void:
 		_rt += delta
 		if _rt > BANNER_IN + BANNER_HOLD + BANNER_OUT:
 			_rt = -1.0
-	if _flash > 0.0:
-		_flash = maxf(_flash - delta, 0.0)
-		_flash_layer.queue_redraw()
+	_flash = maxf(_flash - delta, 0.0)
 	var banner := _rt >= 0.0
 	if _dirty or banner or _banner_was or absf(_alpha - _alpha_drawn) > 0.001:
 		_dirty = false
@@ -118,54 +124,36 @@ func _draw_panel() -> void:
 	var a := _alpha
 	var title := String(_info.get("title", "")).to_upper()
 	var primary := String(_info.get("primary", ""))
-	var sec := String(_info.get("secondary", ""))
-	var pw := Style.text_width(primary, 48, 700, true)
-	var sw := Style.text_width(sec, 20, 500) if sec != "" else 0.0
-	var tw := Style.text_width(title, 18, 700, false, 2)
-	var inner := maxf(pw + (sw + 32.0 if sec != "" else 0.0), tw)
-	var two_rows := sec != "" and 124.0 + inner + 24.0 > MAX_W
-	if two_rows:
-		inner = maxf(maxf(pw, sw), tw)
-	var want_w := clampf(124.0 + inner + 24.0, PANEL_W, MAX_W)
+	var sec := _sec
+	var p := float(_info.get("progress", -1.0))
+	var inner := maxf(maxf(Style.text_width(primary, Style.SIZE_VALUE, 600, true), Style.text_width(title, Style.SIZE_MICRO, 600, false, 2)),
+		Style.text_width(sec, Style.SIZE_SMALL, 500) if sec != "" else 0.0)
+	var want_w := clampf(inner + 44.0, PANEL_W, MAX_W)
 	_panel_w = want_w if (_panel_w <= 0.0 or want_w > _panel_w) else lerpf(_panel_w, want_w, 0.05)
 	var w := _panel_w
-	var h := PANEL_H + (28.0 if two_rows else 0.0)
+	var h := 62.0 + (21.0 if sec != "" else 0.0) + (9.0 if p >= 0.0 else 0.0)
 	var x := (size.x - w) * 0.5
-	var y := 20.0 - (1.0 - a) * 16.0
-	var rect := Rect2(Vector2(x, y), Vector2(w, h))
-	Style.draw_round_rect(self, rect, Color(0.035, 0.04, 0.075, 0.82 * a), 18, 1, Color(1, 1, 1, 0.08 * a))
-	var top := PackedVector2Array([rect.position + Vector2(18, 1.5), rect.position + Vector2(w * 0.5, 1.5), rect.position + Vector2(w - 18, 1.5)])
-	draw_polyline_colors(top, PackedColorArray([Color(Style.ACCENT, a), Color(Style.ACCENT_2, a), Color(Style.ACCENT, a)]), 3.0, true)
-	var kind := String(_info.get("kind", ""))
-	Icons.draw_badge(self, kind, rect.position + Vector2(56, h * 0.5), 30.0, a)
-	var tx := x + 102.0
-	Style.draw_text(self, title, Vector2(tx, y + 34.0), 18, Color(Style.ACCENT, a), HORIZONTAL_ALIGNMENT_LEFT, w - 124.0, 700, false, 2, 0.0)
-	Style.draw_text(self, primary, Vector2(tx, y + 84.0), 48, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 700, true, 0, 0.5)
+	var y := PANEL_Y - (1.0 - a) * 8.0
+	Style.draw_round_rect(self, Rect2(Vector2(x, y), Vector2(w, h)), Style.fade(Style.SCRIM, a), 10)
+	Style.draw_text(self, title, Vector2(x, y + 19.0), Style.SIZE_MICRO, Style.fade(Style.TEXT_DIM, a), HORIZONTAL_ALIGNMENT_CENTER, w, 600, false, 2)
+	Style.draw_text(self, primary, Vector2(x, y + 50.0), Style.SIZE_VALUE, Style.fade(Style.TEXT, a), HORIZONTAL_ALIGNMENT_CENTER, w, 600, true)
+	var by := y + 60.0
 	if sec != "":
-		if two_rows:
-			Style.draw_text(self, sec, Vector2(tx, y + 112.0), 20, Color(Style.TEXT_DIM, a), HORIZONTAL_ALIGNMENT_LEFT, w - 124.0, 500, false, 0, 0.0)
-		else:
-			Style.draw_text(self, sec, Vector2(tx, y + 82.0), 20, Color(Style.TEXT_DIM, a), HORIZONTAL_ALIGNMENT_RIGHT, w - 124.0, 500, false, 0, 0.0)
-	var p := float(_info.get("progress", -1.0))
+		Style.draw_text(self, sec, Vector2(x, y + 72.0), Style.SIZE_SMALL, Style.fade(Style.TEXT_DIM, a), HORIZONTAL_ALIGNMENT_CENTER, w, 500)
+		by += 21.0
 	if p >= 0.0:
-		var bar := Rect2(Vector2(tx, y + h - 20.0), Vector2(w - 124.0, 6.0))
-		Style.draw_round_rect(self, bar, Color(1, 1, 1, 0.1 * a), 3)
-		if p > 0.0:
-			var fill := Rect2(bar.position, Vector2(maxf(bar.size.x * clampf(p, 0.0, 1.0), 6.0), bar.size.y))
-			Style.draw_round_rect(self, fill, Color(Style.accent_at(p), a), 3)
+		Style.draw_bar(self, Rect2(Vector2(x + 16.0, by), Vector2(w - 32.0, 2.0)), p, Style.fade(Style.ACCENT, a), Style.fade(Style.TRACK, a))
 
 
 func _medal_color(m: String) -> Color:
 	var l := m.to_lower()
 	if l.contains("gold") or l.contains("3"):
-		return Style.GOLD
+		return Style.MEDAL_GOLD
 	if l.contains("silver") or l.contains("2"):
-		return Color(0.82, 0.86, 0.92)
+		return Style.MEDAL_SILVER
 	if l.contains("bronze") or l.contains("1"):
-		return Color(0.88, 0.58, 0.32)
-	if l.contains("plat") or l.contains("diamond"):
-		return Style.SKY
-	return Style.ACCENT
+		return Style.MEDAL_BRONZE
+	return Style.TEXT
 
 
 func _draw_banner() -> void:
@@ -173,63 +161,62 @@ func _draw_banner() -> void:
 	var e := 1.0 - pow(1.0 - k_in, 3.0)
 	var k_out := clampf((_rt - BANNER_IN - BANNER_HOLD) / BANNER_OUT, 0.0, 1.0)
 	var a := e * (1.0 - k_out)
-	var w := 1040.0 * (0.85 + 0.15 * e)
-	var h := 178.0
-	var c := Vector2(size.x * 0.5, 330.0)
-	var rect := Rect2(c - Vector2(w, h) * 0.5, Vector2(w, h))
-	# Skewed festival stripes behind the panel.
-	var sk := 40.0
-	var stripe := PackedVector2Array([rect.position + Vector2(-30 + sk, -10), rect.position + Vector2(w + 30 + sk, -10),
-		rect.position + Vector2(w + 30 - sk, h + 10), rect.position + Vector2(-30 - sk, h + 10)])
-	draw_colored_polygon(stripe, Color(Style.ACCENT_2, 0.22 * a))
-	Style.draw_round_rect(self, rect, Color(0.03, 0.035, 0.065, 0.9 * a), 20, 2, Color(Style.ACCENT, 0.55 * a))
-	var kind_name := Icons.name_for(_result_kind).to_upper() if _result_kind != "" else "EVENT"
-	Style.draw_text(self, kind_name + " COMPLETE", Vector2(rect.position.x, rect.position.y + 36.0), 18, Color(Style.ACCENT, a),
-		HORIZONTAL_ALIGNMENT_CENTER, w, 700, false, 4, 0.0)
 	var place := _place
-	var sub := banner_subtitle(_result, place)
-	var sub_size := 26
-	while sub_size > 18 and Style.text_width(sub, sub_size, 600) > w - 80.0:
-		sub_size -= 2
-	Style.draw_text(self, sub, Vector2(rect.position.x, rect.position.y + 68.0), sub_size, Color(Style.TEXT_DIM, a),
-		HORIZONTAL_ALIGNMENT_CENTER, w, 600, false, 0, 0.0)
-	Style.draw_text(self, String(_result.get("score_text", "")), Vector2(rect.position.x, rect.position.y + 142.0), 74, Color(1, 1, 1, a),
-		HORIZONTAL_ALIGNMENT_CENTER, w, 700, true, 0, 0.5)
-	# [text, colour, filled]
-	var badges: Array = []
+	var kind_name := Icons.name_for(_result_kind).to_upper() if _result_kind != "" else "EVENT"
+	var sub := banner_subtitle(_result, place).to_upper()
+	var caption := sub if sub.begins_with(kind_name) else (kind_name if sub == "" else "%s  ·  %s" % [kind_name, sub])
+	var score := String(_result.get("score_text", ""))
+	# Detail line: [text, colour] parts joined with a middle dot.
+	var parts: Array = []
 	var medal := String(_result.get("medal", ""))
 	if place.x > 0:
-		# The place badge carries the race medal colour (1st gold .. 3rd bronze, plain grey below).
-		var pc := _medal_color(["", "Gold", "Silver", "Bronze"][place.x]) if place.x <= 3 else Color(0.62, 0.65, 0.72)
-		badges.append([_place_text(place), pc, true])
+		# The place carries the race medal colour (1st gold .. 3rd bronze, plain below).
+		parts.append([_place_text(place), _medal_color(["", "Gold", "Silver", "Bronze"][place.x]) if place.x <= 3 else Style.TEXT_DIM])
 	elif medal != "":
-		badges.append([medal.to_upper(), _medal_color(medal), true])
+		parts.append([medal.to_upper(), _medal_color(medal)])
 	if bool(_result.get("personal_best", false)):
 		# A best time in a race that was not won is noted, not celebrated.
-		badges.append(["NEW PERSONAL BEST" if place.x <= 1 else "PERSONAL BEST TIME", Style.ACCENT_2, place.x <= 1])
-	var bx := c.x
-	var widths: Array[float] = []
-	var total := 0.0
-	for b: Array in badges:
-		var bw := Style.text_width(String(b[0]), 18, 700, false, 2) + 36.0
-		widths.append(bw)
-		total += bw + 12.0
-	bx -= (total - 12.0) * 0.5
-	for i in badges.size():
-		var br := Rect2(Vector2(bx, rect.end.y - 18.0), Vector2(widths[i], 36.0))
-		var bc: Color = badges[i][1]
-		var filled: bool = badges[i][2]
-		if filled:
-			Style.draw_round_rect(self, br, Color(bc, a), 18)
-		else:
-			Style.draw_round_rect(self, br, Color(0.03, 0.035, 0.065, 0.95 * a), 18, 2, Color(bc, a))
-		Style.draw_text(self, String(badges[i][0]), br.position + Vector2(0, 25), 18, Color(Style.INK if filled else bc, a), HORIZONTAL_ALIGNMENT_CENTER,
-			br.size.x, 700, false, 2, 0.0)
-		bx += widths[i] + 12.0
+		parts.append(["NEW PERSONAL BEST" if place.x <= 1 else "PERSONAL BEST TIME", Style.ACCENT if place.x <= 1 else Style.TEXT_DIM])
+	if not bool(_result.get("qualified", true)):
+		parts.append(["TOO LOW TO SCORE", Style.TEXT_DIM])
+	elif int(_result.get("credits", 0)) > 0:
+		parts.append(["+%s CR" % _fmt_int(int(_result["credits"])), Style.TEXT_DIM])
+	var gap := Style.text_width("  ·  ", Style.SIZE_SMALL, 600, false, 1)
+	var pw := 0.0
+	for pt: Array in parts:
+		pw += Style.text_width(String(pt[0]), Style.SIZE_SMALL, 600, false, 1) + gap
+	pw = maxf(pw - gap, 0.0)
+	var cw := Style.text_width(caption, Style.SIZE_MICRO, 600, false, 2)
+	var sw := Style.text_width(score, 38, 600, true)
+	var w := clampf(maxf(maxf(cw, sw), pw) + 56.0, 300.0, MAX_W)
+	var h := 76.0 + (24.0 if not parts.is_empty() else 0.0)
+	var x := (size.x - w) * 0.5
+	var y := BANNER_Y - (1.0 - e) * 8.0
+	Style.draw_round_rect(self, Rect2(Vector2(x, y), Vector2(w, h)), Style.fade(Style.SCRIM, a), 10)
+	Style.draw_text(self, caption, Vector2(x, y + 21.0), Style.SIZE_MICRO, Style.fade(Style.TEXT_DIM, a), HORIZONTAL_ALIGNMENT_CENTER, w, 600, false, 2)
+	var sc := Style.TEXT.lerp(Style.ACCENT, clampf(_flash / FLASH_TIME, 0.0, 1.0))
+	Style.draw_text(self, score, Vector2(x, y + 60.0), 38, Style.fade(sc, a), HORIZONTAL_ALIGNMENT_CENTER, w, 600, true)
+	var px := x + (w - pw) * 0.5
+	for i in parts.size():
+		var txt := String(parts[i][0])
+		if i > 0:
+			Style.draw_text(self, "  ·  ", Vector2(px, y + 86.0), Style.SIZE_SMALL, Style.fade(Style.TEXT_FAINT, a), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 1)
+			px += gap
+		Style.draw_text(self, txt, Vector2(px, y + 86.0), Style.SIZE_SMALL, Style.fade(parts[i][1] as Color, a), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 600, false, 1)
+		px += Style.text_width(txt, Style.SIZE_SMALL, 600, false, 1)
 
 
-## Title line of the banner: the event title, plus the detail (e.g. the festival flag's name) unless the
-## detail is the race position, which gets its own badge.
+static func _fmt_int(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+
+## Title line of the result: the event title, plus the detail (e.g. the festival flag's name) unless the
+## detail is the race position, which is shown as the place.
 static func banner_subtitle(result: Dictionary, place: Vector2i) -> String:
 	var sub := String(result.get("title", ""))
 	var detail := String(result.get("detail", ""))
@@ -258,22 +245,3 @@ static func _place_text(place: Vector2i) -> String:
 	if n % 100 < 11 or n % 100 > 13:
 		suffix = ["TH", "ST", "ND", "RD", "TH", "TH", "TH", "TH", "TH", "TH"][n % 10]
 	return "%d%s OF %d" % [n, suffix, place.y] if place.y > 1 else "%d%s PLACE" % [n, suffix]
-
-
-func _draw_flash() -> void:
-	if _flash <= 0.0:
-		return
-	var fl := _flash_layer
-	var k := _flash / FLASH_TIME
-	fl.draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.75 * k * k))
-	# Viewfinder corners.
-	var m := 60.0 + (1.0 - k) * 30.0
-	var l := 90.0
-	var col := Color(1, 1, 1, k)
-	var corners: Array[Vector2] = [Vector2(m, m), Vector2(size.x - m, m), Vector2(m, size.y - m), Vector2(size.x - m, size.y - m)]
-	for cp in corners:
-		var sx := 1.0 if cp.x < size.x * 0.5 else -1.0
-		var sy := 1.0 if cp.y < size.y * 0.5 else -1.0
-		fl.draw_line(cp, cp + Vector2(l * sx, 0), col, 6.0, true)
-		fl.draw_line(cp, cp + Vector2(0, l * sy), col, 6.0, true)
-	fl.draw_circle(Vector2(size.x - m - 40.0, m + 40.0), 12.0, Color(Style.BAD, k), true, -1.0, true)

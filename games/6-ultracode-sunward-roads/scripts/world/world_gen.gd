@@ -10,6 +10,8 @@ extends RefCounted
 const L := preload("res://scripts/world/world_layout.gd")
 const CityGen := preload("res://scripts/city/city_gen.gd")
 const CityLayout := preload("res://scripts/city/city_layout.gd")
+const RallyGen := preload("res://scripts/rally/rally_gen.gd")
+const RallyLayout := preload("res://scripts/rally/rally_layout.gd")
 
 const CELL := 2.0
 const N := 2049                      # heightmap samples per side (covers [-2048, 2048])
@@ -45,6 +47,10 @@ var _river_pts := PackedVector2Array()
 var _river_y := PackedFloat32Array()
 var _river_box := Rect2()
 var _skip_lakes := false
+## Murkholm Fen (rally zone overlay, streams, pools, rally road shaping). While _skip_rally is set natural_height()
+## leaves the overlay out (the Wend levels are computed from the ground without it).
+var rally: RallyGen
+var _skip_rally := false
 var log_lines: PackedStringArray = []
 ## City of Velmora: pedestal blend, street definitions, node arms (null only while the features are set up).
 var city: CityGen
@@ -98,6 +104,7 @@ func _setup_features() -> void:
 		"floor": PackedFloat32Array([92.0, 84.0, 66.0, 58.0, 54.0, 48.0, 44.0]), "half_floor": 20.0, "half_top": 75.0})
 	_canyons[1]["box"] = _poly_box(_canyons[1]["pts"], 80.0)
 	city = CityGen.new()
+	rally = RallyGen.new()
 	_setup_river()
 
 
@@ -118,6 +125,7 @@ func _setup_river() -> void:
 	# natural_height() skips the river while _river_box is empty, and lakes are far away.
 	_river_box = Rect2()
 	_skip_lakes = true
+	_skip_rally = true
 	for i in n:
 		var t := (pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]).normalized()
 		var nrm := Vector2(-t.y, t.x)
@@ -127,6 +135,7 @@ func _setup_river() -> void:
 			low = minf(low, natural_height(q.x, q.y))
 		lvl[i] = minf(polyline_query(pts[i], ctrl, ctrl_y).y, low - RIVER_FREEBOARD)
 	_skip_lakes = false
+	_skip_rally = false
 	for i in range(1, n):
 		lvl[i] = minf(lvl[i], lvl[i - 1])
 	for i in n:
@@ -236,6 +245,9 @@ func natural_height(x: float, z: float, spur := true) -> float:
 			h = lerpf(bank, h, smooth(RIVER_BANK, 48.0, rq.x))
 		if rq.x < RIVER_BANK:
 			h = river_channel(rq.x, rq.y)
+	# Murkholm Fen: micro relief, bogs, streams, pools and the Wend riffle inside the rally zone.
+	if rally != null and not _skip_rally:
+		h = rally.apply(x, z, h, rq)
 	# Velmora: the natural ground blends onto the levelled city pedestal (before the lake basin, so the shore stays).
 	if city != null:
 		h = city.apply(x, z, h)
@@ -333,6 +345,7 @@ func region_weights(x: float, z: float) -> Color:
 func generate() -> void:
 	var t0 := Time.get_ticks_msec()
 	lake_level(0)
+	rally.compute_levels(self)
 	_gen_natural()
 	_log("natural terrain %d ms" % (Time.get_ticks_msec() - t0))
 	t0 = Time.get_ticks_msec()
@@ -413,6 +426,15 @@ func _build_roads() -> void:
 		city_m += float(r3["length"])
 	nodes = city.node_records(self)
 	_log("city %s: %d streets, %.2f km, %d nodes" % [CityLayout.NAME, CityLayout.STREETS.size(), city_m / 1000.0, nodes.size()])
+	# Murkholm Fen: the rally roads come last (their junctions only zero the parents' banking at the three entries).
+	var rally_m := 0.0
+	for def4: Dictionary in RallyLayout.ROADS:
+		var r4 := _process_road(def4)
+		roads.append(r4)
+		rally_m += float(r4["length"])
+		_log("rally road %-16s %6.0f m  timber bridges %d  fords %d" % [r4["id"], r4["length"], r4["n_bridges"], r4["n_fords"]])
+	rally.record_roads(self)
+	_log("rally %s: %d roads, %.2f km" % [RallyLayout.NAME, RallyLayout.ROADS.size(), rally_m / 1000.0])
 	# Parents carry no banking across a junction mouth (the child road meets a flat cross-section).
 	for j: Dictionary in junctions:
 		var parent := _road_def(j["parent"])
@@ -449,6 +471,7 @@ func _nearest_sample(r: Dictionary, p: Vector2) -> int:
 
 func _process_road(def: Dictionary) -> Dictionary:
 	var cls: int = def["class"]
+	var is_rally := L.is_rally(cls)
 	var info: Dictionary = L.CLASS_INFO[cls]
 	var loop: bool = def.get("loop", false)
 	var ctrl := PackedVector2Array()
@@ -512,7 +535,7 @@ func _process_road(def: Dictionary) -> Dictionary:
 		terr[i] = natural_height(p.x, p.y, false)
 		minh[i] = -INF
 		var rq := river_query(p)
-		if rq.x < over_water:
+		if rq.x < over_water and not is_rally:
 			minh[i] = maxf(minh[i], rq.y + 6.5 - rq.x * 0.03)
 			run_min = minf(run_min, rq.x)
 		if (rq.x >= over_water or i == n - 1) and run_min < INF:
@@ -602,6 +625,12 @@ func _process_road(def: Dictionary) -> Dictionary:
 				var idx2 := k + o * dirn2
 				var t := float(o) / span
 				prof[idx2] = lerpf(lerpf(y0, y1, t), prof[idx2], smooth(0.0, 1.0, t))
+	# Rally roads: fords under the water, timber bridges over it, jumps and mud baths (RallyGen).
+	var rally_flags := PackedByteArray()
+	if is_rally:
+		var sh: Dictionary = rally.shape_profile(self, def, pts2, prof, terr, float(info["grade"]), loop, fixed, DS)
+		prof = sh["prof"]
+		rally_flags = sh["flags"]
 	# Velmora viaduct: the deck stays CLEAR above the city ground across [x0, x1], ramps at the class grade.
 	var via_zone := PackedByteArray()
 	via_zone.resize(n)
@@ -661,6 +690,8 @@ func _process_road(def: Dictionary) -> Dictionary:
 	for i in n:
 		if flags[i] & 2:
 			flags[i] = 2  # a tunnel sample is never also a bridge sample
+	if is_rally:
+		flags = rally_flags
 	# Bank angle from curvature.
 	var bank := PackedFloat32Array()
 	bank.resize(n)
@@ -674,6 +705,15 @@ func _process_road(def: Dictionary) -> Dictionary:
 		if flags[i] & 2 or is_city or city.blend(b.x, b.y) < 0.5:
 			bank[i] = 0.0
 	bank = _smooth_profile(bank, int(40.0 / DS), loop)
+	if is_rally:
+		# Fords lie level across (the water stands evenly over the carriageway): banking fades out 14 m before.
+		var fade := int(14.0 / DS)
+		for i in n:
+			if flags[i] & RallyGen.FLAG_FORD:
+				for o in range(-fade, fade + 1):
+					var j := posmod(i + o, n) if loop else i + o
+					if j >= 0 and j < n:
+						bank[j] *= smooth(0.0, 1.0, float(absi(o)) / fade)
 	for k2: int in fixed:
 		var bl := int(40.0 / DS)
 		for o in bl:
@@ -684,12 +724,15 @@ func _process_road(def: Dictionary) -> Dictionary:
 	# Runs of each kind (a run that starts at sample 0 counts too; a loop's wrapping run counts once).
 	var nb := 0
 	var nt := 0
+	var nf := 0
 	for i in n:
 		var prev := flags[(i - 1 + n) % n] if loop or i > 0 else 0
 		if (flags[i] & 1) and not (prev & 1):
 			nb += 1
 		if (flags[i] & 2) and not (prev & 2):
 			nt += 1
+		if (flags[i] & RallyGen.FLAG_FORD) and not (prev & RallyGen.FLAG_FORD):
+			nf += 1
 	if nb == 0 and (flags[0] & 1):
 		nb = 1
 	for k: int in [0, n - 1]:
@@ -700,9 +743,11 @@ func _process_road(def: Dictionary) -> Dictionary:
 		"id": def["id"], "name": def["name"], "class": cls, "loop": loop,
 		"width": info["width"], "lanes": info["lanes"], "shoulder": info["shoulder"],
 		"limit": info["limit"], "surface": String(info["surface"]), "traffic": info["traffic"], "marking": info["marking"],
-		"pos": pos, "bank": bank, "flags": flags, "length": length, "n_bridges": nb, "n_tunnels": nt,
+		"pos": pos, "bank": bank, "flags": flags, "length": length, "n_bridges": nb, "n_tunnels": nt, "n_fords": nf,
 		"j_start": j_start, "j_end": j_end,
 	}
+	if is_rally:
+		r["rally"] = true
 	if is_city or info.has("walk"):
 		r["city"] = true
 		r["median"] = float(info.get("median", 0.0))
@@ -1090,6 +1135,7 @@ func _carve() -> void:
 			var fb := flags[(si + 1) % n]
 			var is_tunnel := tube[si] == 1 and tube[(si + 1) % n] == 1
 			var is_bridge := (fa & 1) and (fb & 1)
+			var timber := (fa & RallyGen.FLAG_TIMBER) != 0 and (fb & RallyGen.FLAG_TIMBER) != 0
 			# Required falloff from the terrain mismatch on both sides.
 			var mid := (a + b) * 0.5
 			var t2 := Vector2(b.x - a.x, b.z - a.z).normalized()
@@ -1145,11 +1191,13 @@ func _carve() -> void:
 					var lat := clampf((dx * -abz + dz * abx) / sqrt(ab2), -hw, hw)
 					var y := lerpf(a.y, b.y, t) + lat * lerpf(rbank[si], rbank[(si + 1) % n], t) - 0.14
 					if is_bridge:
-						# Only lower terrain that would poke through the deck (around the deck, not the verge width).
+						# Only lower terrain that would poke through the deck (around the deck, not the verge width). A timber
+						# deck (rally) is shallow and low over its stream: only clear its beams.
 						var nat := natural[idx]
-						if nat > y - 3.0 and d < hw + 5.6:
+						var clear := 1.0 if timber else 3.0
+						if nat > y - clear and d < hw + 5.6:
 							var w2 := 1.0 - smooth(hw + 1.6, hw + 5.6, d)
-							_acc(wmax, wsum, wtsum, idx, w2, minf(nat, y - 3.5))
+							_acc(wmax, wsum, wtsum, idx, w2, minf(nat, y - clear - 0.5))
 						continue
 					var w := 1.0 if d <= core else 1.0 - smooth(core, reach, d)
 					if w <= 0.0:

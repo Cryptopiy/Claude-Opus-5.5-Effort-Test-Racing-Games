@@ -80,7 +80,7 @@ func _build() -> void:
 
 	var head := Style.hbox(18)
 	var tv := Style.vbox(4)
-	tv.add_child(Style.title("Garage", 48))
+	tv.add_child(Style.title("Garage", 36))
 	tv.add_child(Style.accent_bar(160, 5))
 	head.add_child(tv)
 	var sub := Style.label("%s  ·  %d cars" % [Game.FESTIVAL_NAME, Game.get_car_catalog().size()], 20, Style.TEXT_DIM, 500, 1)
@@ -132,14 +132,14 @@ func _build_caption() -> void:
 	_caption_box.alignment = BoxContainer.ALIGNMENT_END
 	_caption_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_caption_box)
-	_caption_name = Style.label("", 58, Style.TEXT, 700, 2)
+	_caption_name = Style.label("", 44, Style.TEXT, 600, 2)
 	_caption_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_caption_name.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
-	_caption_name.add_theme_constant_override("shadow_offset_y", 3)
+	_caption_name.add_theme_constant_override("shadow_offset_y", 1)
 	_caption_sub = Style.label("", 22, Style.TEXT_DIM, 500, 1)
 	_caption_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_caption_sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
-	_caption_sub.add_theme_constant_override("shadow_offset_y", 2)
+	_caption_sub.add_theme_constant_override("shadow_offset_y", 1)
 	_caption_box.add_child(_caption_name)
 	_caption_box.add_child(_caption_sub)
 
@@ -244,7 +244,7 @@ func _refresh_caption() -> void:
 	var row := Style.hbox(10)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(Style.caps("Now driving", 18, Style.ACCENT))
+	row.add_child(Style.caps("Now driving", 15, Style.TEXT_DIM))
 	row.add_child(Style.class_badge(Tuning.class_for(r["pi"]), r["pi"], 22))
 	_caption_box.add_child(row)
 	_caption_box.move_child(row, 0)

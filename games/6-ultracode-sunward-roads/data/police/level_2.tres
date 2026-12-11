@@ -1,0 +1,29 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/police/police_level.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+level = 2
+title = "Pursuit"
+max_units = 2
+patrol_weight = 1.0
+interceptor_weight = 0.0
+suv_weight = 0.0
+reinforce_delay = 8.0
+nudge = true
+pit = false
+box_in = false
+head_on = false
+roadblocks = false
+spikes = false
+helicopter = false
+attack_cooldown = 12.0
+roadblock_interval = 60.0
+heat_rate = 2.2
+lose_time = 5.0
+search_time = 18.0
+cooldown_time = 8.0
+arrest_rate = 0.26
+fine_multiplier = 1.25
+escape_reward = 400

@@ -9,11 +9,13 @@ const RouteTracker := preload("res://scripts/activities/route_tracker.gd")
 const KIND_LABEL := {
 	&"speed_trap": "Speed Trap", &"speed_zone": "Speed Zone", &"drift": "Drift Zone", &"jump": "Danger Sign",
 	&"race": "Road Race", &"time_trial": "Time Trial", &"collectible": "Festival Flag",
+	&"rally_stage": "Rally Stage", &"rallycross": "Rallycross",
 }
 const MEDALS: Array[String] = ["", "Bronze", "Silver", "Gold"]
 ## Credits for finishing, before the medal bonus.
 const BASE_REWARD := {
 	&"speed_trap": 300, &"speed_zone": 500, &"drift": 600, &"jump": 400, &"race": 1500, &"time_trial": 2500,
+	&"rally_stage": 2000, &"rallycross": 1800,
 }
 ## Scored events (higher is better): a result below this share of the Bronze threshold earns no credits and is
 ## not recorded as a personal best (a drift zone driven without drifting, a walking-pace roll off a ramp).

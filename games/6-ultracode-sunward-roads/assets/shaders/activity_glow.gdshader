@@ -1,9 +1,10 @@
 shader_type spatial;
 // Soft additive glow. mode 0: camera-facing radial sprite (QuadMesh). mode 1: vertical light beam
-// (open CylinderMesh, fades with height and at grazing angles). mode 2: pulsing ring lying on the ground.
+// (open CylinderMesh, fades with height and at grazing angles). mode 2: thin ring lying on the ground
+// with a slow ripple.
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
 
-uniform vec4 color : source_color = vec4(1.0, 0.75, 0.2, 1.0);
+uniform vec4 color : source_color = vec4(0.95, 0.78, 0.44, 1.0);
 uniform int mode = 0;
 uniform float strength = 1.0;
 instance uniform float pulse = 0.0;
@@ -19,14 +20,15 @@ void fragment() {
 	if (mode == 0) {
 		float d = length(UV - vec2(0.5)) * 2.0;
 		a = pow(max(1.0 - d, 0.0), 2.2);
-		a *= 0.8 + 0.2 * sin(TIME * 3.0);
+		a *= 0.92 + 0.08 * sin(TIME * 1.5);
 	} else if (mode == 1) {
 		float h = UV.y;
 		a = pow(h, 1.6) * pow(abs(dot(NORMAL, VIEW)), 1.5);
 	} else {
 		float d = length(UV - vec2(0.5)) * 2.0;
-		float r = 0.62 + 0.2 * fract(TIME * 0.45);
-		a = (1.0 - smoothstep(0.0, 0.07, abs(d - 0.8))) * 0.9 + (1.0 - smoothstep(0.0, 0.05, abs(d - r))) * (1.0 - fract(TIME * 0.45));
+		float k = fract(TIME * 0.25);
+		float r = 0.5 + 0.3 * k;
+		a = (1.0 - smoothstep(0.0, 0.045, abs(d - 0.8))) * 0.9 + (1.0 - smoothstep(0.0, 0.04, abs(d - r))) * (1.0 - k) * 0.6;
 		a *= step(d, 1.0);
 	}
 	ALBEDO = color.rgb;

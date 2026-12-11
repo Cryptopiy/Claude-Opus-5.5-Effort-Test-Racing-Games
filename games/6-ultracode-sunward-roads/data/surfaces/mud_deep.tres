@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SurfaceData" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/surface_data.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = &"mud_deep"
+display_name = "Deep mud"
+grip_road = 0.42
+grip_offroad = 0.62
+wet_grip = 0.95
+rolling_drag = 0.11
+roughness = 0.022
+slide_factor = 0.82
+particle_color = Color(0.26, 0.19, 0.11, 0.85)
+smokes = false
+audio_kind = 2
+skid_color = Color(0.12, 0.08, 0.04, 0.8)
+rut = 1.0

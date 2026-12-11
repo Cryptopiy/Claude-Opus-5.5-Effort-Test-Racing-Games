@@ -21,6 +21,12 @@ var gen: WorldGen          # for the natural height function (far terrain)
 ## City ground mask (data/world/city_mask.png, see CityGen.mask_image) and its rect x0, z0, width, depth.
 var city_mask: Image
 var city_rect := Vector4.ZERO
+## Murkholm Fen (rally zone) maps: rally_surface (L8, Surfaces.MAP_IDS or 255) and rally_mask (RGBA zone, mud, wet, moss).
+var rally_surface := PackedByteArray()
+var rally_mask: Image
+var rally_box := Rect2()
+var _rs_w := 0
+var _rs_h := 0
 
 
 func load_all() -> bool:
@@ -60,6 +66,20 @@ func load_all() -> bool:
 		var mr: Array = city["mask_rect"]
 		city_rect = Vector4(mr[0], mr[1], mr[2], mr[3])
 	gen = WorldGen.new()
+	var rmeta: Dictionary = meta.get("rally", {})
+	if not rmeta.is_empty():
+		gen.rally.load_meta(rmeta)
+		var bx: Array = rmeta["box"]
+		rally_box = Rect2(bx[0], bx[1], bx[2], bx[3])
+		if FileAccess.file_exists(DIR + "rally_surface.png"):
+			var ri := _png(DIR + "rally_surface.png")
+			ri.convert(Image.FORMAT_L8)
+			_rs_w = ri.get_width()
+			_rs_h = ri.get_height()
+			rally_surface = ri.get_data()
+		if FileAccess.file_exists(DIR + "rally_mask.png"):
+			rally_mask = _png(DIR + "rally_mask.png")
+			rally_mask.convert(Image.FORMAT_RGBA8)
 	print("[world] data loaded in %d ms (%d roads, %.1f km)" % [Time.get_ticks_msec() - t0, network.roads.size(), network.total_length() / 1000.0])
 	return true
 
@@ -173,3 +193,22 @@ func lake_list() -> Array:
 
 func pois() -> Array:
 	return meta.get("pois", [])
+
+
+## Rally zone surface override at (x, z): a Surfaces.MAP_IDS index, or -1 outside the zone / where the world map rules.
+func rally_surface_at(x: float, z: float) -> int:
+	if _rs_w == 0 or not rally_box.has_point(Vector2(x, z)):
+		return -1
+	var i := clampi(int(round(x - rally_box.position.x)), 0, _rs_w - 1)
+	var j := clampi(int(round(z - rally_box.position.y)), 0, _rs_h - 1)
+	var v := rally_surface[j * _rs_w + i]
+	return -1 if v == 255 else v
+
+
+## Rally ground mask at (x, z): r = zone weight, g = mud, b = wet ground, a = moss (all 0 outside).
+func rally_mask_at(x: float, z: float) -> Color:
+	if rally_mask == null or not rally_box.has_point(Vector2(x, z)):
+		return Color(0, 0, 0, 0)
+	var i := clampi(int(round((x - rally_box.position.x) * 0.5)), 0, rally_mask.get_width() - 1)
+	var j := clampi(int(round((z - rally_box.position.y) * 0.5)), 0, rally_mask.get_height() - 1)
+	return rally_mask.get_pixel(i, j)

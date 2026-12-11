@@ -1,11 +1,13 @@
 extends MeshInstance3D
-## In-world GPS guide: a glowing ribbon slightly above the road along the next ~350 m of the route.
+## In-world GPS guide: a thin translucent band in the UI accent slightly above the road along the next
+## ~300 m of the route.
 ## The ImmediateMesh is rebuilt at 4 Hz (or when the route changes); the shader hides the part
 ## behind the car every frame from the car position uniform.
 
 const SHADER := preload("res://assets/shaders/ui_route_line.gdshader")
-const AHEAD_M := 350.0
-const HALF_WIDTH := 0.6
+const Style := preload("res://scripts/ui/ui_style.gd")
+const AHEAD_M := 300.0
+const HALF_WIDTH := 0.55
 const LIFT := 0.22
 const REBUILD_INTERVAL := 0.25
 
@@ -21,6 +23,7 @@ var _timer: float = 0.0
 func _ready() -> void:
 	mesh = _imesh
 	_mat.shader = SHADER
+	_mat.set_shader_parameter("color", Style.ROUTE)
 	material_override = _mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	gi_mode = GeometryInstance3D.GI_MODE_DISABLED

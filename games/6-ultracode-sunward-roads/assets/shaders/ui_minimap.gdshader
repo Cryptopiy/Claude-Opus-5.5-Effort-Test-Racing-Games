@@ -7,8 +7,8 @@ uniform vec2 center_uv = vec2(0.5);
 uniform float heading = 0.0;
 uniform float zoom_uv = 0.06;
 uniform vec3 sea_color : source_color = vec3(0.07, 0.17, 0.27);
-uniform float brightness = 0.6;
-uniform float opacity = 0.94;
+uniform float brightness = 0.55;
+uniform float opacity = 0.9;
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -24,7 +24,7 @@ void fragment() {
 		col = sea_color;
 	}
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
-	col = mix(vec3(l), col, 0.78) * brightness;
+	col = mix(vec3(l), col, 0.6) * brightness;
 	col *= vec3(0.9, 0.95, 1.05);
 	col *= mix(1.0, 0.55, smoothstep(0.55, 1.0, r));
 	COLOR = vec4(col, mask * opacity);

@@ -1,0 +1,134 @@
+{
+  "file": "res://assets/imported/police/police_kit.glb",
+  "generator": "tools/blender/police/police_kit.py",
+  "axes": "Godot coordinates (+Y up); every prop has its origin on the ground at the centre of its footprint and its front facing -Z (Blender +Y); the barrier and the sign are lettered on both faces",
+  "nodes": [
+    "Barrier",
+    "Cone",
+    "SpikeStrip",
+    "Sign"
+  ],
+  "material_suffix": "_police_kit",
+  "glb_bytes": 122576,
+  "tris_total": 2780,
+  "props": {
+    "Barrier": {
+      "aabb_min": [
+        -1.2,
+        0,
+        -0.42
+      ],
+      "aabb_max": [
+        1.2,
+        1.034,
+        0.42
+      ],
+      "size": [
+        2.4,
+        1.034,
+        0.84
+      ],
+      "tris": 930,
+      "materials": [
+        "KitSteel_police_kit",
+        "KitRubber_police_kit",
+        "KitWhite_police_kit",
+        "KitNavy_police_kit",
+        "KitAmber_police_kit",
+        "KitLamp_police_kit"
+      ],
+      "lamps": [
+        [
+          -1.06,
+          0.99,
+          -0.037
+        ],
+        [
+          1.06,
+          0.99,
+          -0.037
+        ]
+      ],
+      "lamp_material": "KitLamp_police_kit"
+    },
+    "Cone": {
+      "aabb_min": [
+        -0.2,
+        0,
+        -0.2
+      ],
+      "aabb_max": [
+        0.2,
+        0.708,
+        0.2
+      ],
+      "size": [
+        0.4,
+        0.708,
+        0.4
+      ],
+      "tris": 342,
+      "materials": [
+        "KitRubber_police_kit",
+        "KitOrange_police_kit",
+        "KitWhite_police_kit"
+      ]
+    },
+    "SpikeStrip": {
+      "aabb_min": [
+        -0.5,
+        0,
+        -0.175
+      ],
+      "aabb_max": [
+        0.5,
+        0.066,
+        0.175
+      ],
+      "size": [
+        1.0,
+        0.066,
+        0.35
+      ],
+      "tris": 728,
+      "materials": [
+        "KitRubber_police_kit",
+        "KitAmber_police_kit",
+        "KitSteel_police_kit"
+      ],
+      "tile_axis": "x",
+      "tile_length": 1.0,
+      "spike_pitch": 0.125,
+      "spike_rows_z": [
+        0.085,
+        -0.0,
+        -0.085
+      ],
+      "spike_tip_height": 0.066
+    },
+    "Sign": {
+      "aabb_min": [
+        -0.404,
+        0,
+        -0.3119
+      ],
+      "aabb_max": [
+        0.404,
+        1.0948,
+        0.3119
+      ],
+      "size": [
+        0.808,
+        1.0948,
+        0.6238
+      ],
+      "tris": 780,
+      "materials": [
+        "KitWhite_police_kit",
+        "KitAmber_police_kit",
+        "KitNavy_police_kit",
+        "KitSteel_police_kit"
+      ]
+    }
+  }
+}

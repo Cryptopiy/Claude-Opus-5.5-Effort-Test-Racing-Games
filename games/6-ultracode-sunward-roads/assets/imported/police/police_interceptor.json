@@ -1,0 +1,457 @@
+{
+  "id": "police_interceptor",
+  "name": "Warden Interceptor",
+  "class": "police pursuit coupe (2+2)",
+  "drivetrain": "RWD",
+  "engine": "front-mid",
+  "doors": 2,
+  "seats": 4,
+  "source_blend": "Opus55ForzaUltracodeEffort.blend",
+  "collection": "Police/Police_police_interceptor",
+  "coordinate_system": "Godot: x right, y up, z = -BlenderY (car faces -z); metres; origin = ground, mid-axles",
+  "length": 4.5835,
+  "length_overall": 4.6285,
+  "width": 1.9224,
+  "width_with_mirrors": 2.23,
+  "height": 1.272,
+  "height_overall": 1.3718,
+  "ground_clearance": 0.1566,
+  "ground_clearance_min": 0.1502,
+  "wheelbase": 2.678,
+  "track_front": 1.6338,
+  "track_rear": 1.655,
+  "wheel_radius_front": 0.3296,
+  "wheel_radius_rear": 0.3296,
+  "wheel_width_front": 0.2318,
+  "wheel_width_rear": 0.2523,
+  "rim_diameter_in": 18,
+  "wheels": {
+    "FL": [
+      -0.8169,
+      0.3296,
+      -1.339
+    ],
+    "FR": [
+      0.8169,
+      0.3296,
+      -1.339
+    ],
+    "RL": [
+      -0.8275,
+      0.3296,
+      1.339
+    ],
+    "RR": [
+      0.8275,
+      0.3296,
+      1.339
+    ]
+  },
+  "sockets": {
+    "Socket_HeadlightR": [
+      0.5702,
+      0.6375,
+      -2.2052
+    ],
+    "Socket_HeadlightL": [
+      -0.5702,
+      0.6375,
+      -2.2052
+    ],
+    "Socket_Exhaust": [
+      0.6365,
+      0.4171,
+      2.3328
+    ],
+    "Socket_Exhaust2": [
+      -0.6365,
+      0.4171,
+      2.3328
+    ],
+    "Socket_LightbarL": [
+      -0.5623,
+      1.3996,
+      0.2607
+    ],
+    "Socket_LightbarR": [
+      0.5623,
+      1.3996,
+      0.2607
+    ],
+    "Socket_CamHood": [
+      0.0,
+      1.0227,
+      -0.8498
+    ],
+    "Socket_CamCockpit": [
+      -0.3925,
+      1.1107,
+      0.6437
+    ],
+    "Socket_CamBumper": [
+      0.0,
+      0.4738,
+      -2.3175
+    ]
+  },
+  "steering_wheel": {
+    "position": [
+      -0.3925,
+      0.8395,
+      0.2064
+    ],
+    "column_axis": [
+      0.0,
+      -0.3584,
+      -0.9336
+    ],
+    "radius": 0.1833,
+    "spin_axis_local_godot": [
+      0.0,
+      0.0,
+      -1.0
+    ],
+    "note": "Blender local +Y (column toward dash) becomes node-local -Z after the +Y-up glTF export"
+  },
+  "wheel_spin_axis_local_godot": [
+    1.0,
+    0.0,
+    0.0
+  ],
+  "eye_point": [
+    -0.3925,
+    1.1107,
+    0.6437
+  ],
+  "body_aabb": {
+    "min": [
+      -1.115,
+      0.1502,
+      -2.2952
+    ],
+    "max": [
+      1.115,
+      1.3025,
+      2.3333
+    ]
+  },
+  "car_aabb": {
+    "min": [
+      -1.115,
+      0.0,
+      -2.2952
+    ],
+    "max": [
+      1.115,
+      1.3718,
+      2.3333
+    ]
+  },
+  "tris": {
+    "Body": 32308,
+    "Glass": 1716,
+    "Interior": 8646,
+    "Lights_Head": 504,
+    "Lights_Tail": 436,
+    "Lights_Brake": 362,
+    "Lights_Reverse": 34,
+    "SteeringWheel": 980,
+    "Lightbar": 848,
+    "Strobes": 72,
+    "Wheel_FR": 3488,
+    "Caliper_FR": 70,
+    "Wheel_FL": 3488,
+    "Caliper_FL": 70,
+    "Wheel_RR": 3488,
+    "Caliper_RR": 70,
+    "Wheel_RL": 3488,
+    "Caliper_RL": 70,
+    "total": 60138
+  },
+  "materials": [
+    "BrakeDisc_police_interceptor",
+    "BrakeLens_police_interceptor",
+    "Caliper_police_interceptor",
+    "Carbon_police_interceptor",
+    "Chrome_police_interceptor",
+    "Gauge_police_interceptor",
+    "Glass_police_interceptor",
+    "Grille_police_interceptor",
+    "HeadlightLens_police_interceptor",
+    "InteriorAccent_police_interceptor",
+    "InteriorDark_police_interceptor",
+    "Interior_police_interceptor",
+    "LightbarBlue_police_interceptor",
+    "LightbarHousing_police_interceptor",
+    "LightbarRed_police_interceptor",
+    "LiveryAmber_police_interceptor",
+    "LiveryNavy_police_interceptor",
+    "LiveryText_police_interceptor",
+    "LiveryWhite_police_interceptor",
+    "Paint_police_interceptor",
+    "ReverseLens_police_interceptor",
+    "Rim_police_interceptor",
+    "Rubber_police_interceptor",
+    "StrobeBlue_police_interceptor",
+    "StrobeRed_police_interceptor",
+    "TaillightLens_police_interceptor",
+    "Trim_police_interceptor",
+    "Underbody_police_interceptor"
+  ],
+  "default_paint": {
+    "hex": "#E8E8E6",
+    "linear_rgb": [
+      0.807,
+      0.807,
+      0.79
+    ],
+    "finish": "gloss"
+  },
+  "police": {
+    "force": "Sunward Road Wardens",
+    "unit": "07",
+    "role": "interceptor",
+    "base_body": "sora_s2 (project catalog car, re-proportioned)",
+    "warp": {
+      "scale": 1.03,
+      "width_factor": 1.03,
+      "y_add": [
+        [
+          -2.12,
+          -1.72,
+          0.05
+        ],
+        [
+          -0.62,
+          0.58,
+          0.05
+        ]
+      ],
+      "z_add": [
+        [
+          0.95,
+          1.25,
+          -0.035
+        ]
+      ],
+      "y_shift": 0.075
+    },
+    "livery": "Paint (code-paintable, default white) upper body; LiveryNavy lower body sweeping up over the rear haunch + bonnet panel + tail; LiveryAmber band; black (Carbon) roof with the unit number in LiveryWhite; LiveryText lettering / deck number; LiveryWhite tail text",
+    "lightbar": "Lightbar object: LightbarRed = left half (x < 0), LightbarBlue = right half, LightbarHousing",
+    "strobes": [
+      {
+        "where": "nose",
+        "material": "StrobeRed",
+        "position": [
+          -0.2013,
+          0.6299,
+          -2.2088
+        ]
+      },
+      {
+        "where": "nose",
+        "material": "StrobeBlue",
+        "position": [
+          0.2013,
+          0.6299,
+          -2.2088
+        ]
+      },
+      {
+        "where": "mirror",
+        "material": "StrobeRed",
+        "position": [
+          -1.01,
+          0.9967,
+          -0.5735
+        ]
+      },
+      {
+        "where": "mirror",
+        "material": "StrobeBlue",
+        "position": [
+          1.01,
+          0.9967,
+          -0.5735
+        ]
+      },
+      {
+        "where": "rear_deck",
+        "material": "StrobeRed",
+        "position": [
+          -0.3183,
+          1.0066,
+          1.84
+        ]
+      },
+      {
+        "where": "rear_deck",
+        "material": "StrobeBlue",
+        "position": [
+          0.3183,
+          1.0066,
+          1.84
+        ]
+      }
+    ],
+    "object_materials": {
+      "Body": [
+        "Carbon",
+        "Chrome",
+        "Grille",
+        "LiveryAmber",
+        "LiveryNavy",
+        "LiveryText",
+        "LiveryWhite",
+        "Paint",
+        "Trim",
+        "Underbody"
+      ],
+      "Glass": [
+        "Glass"
+      ],
+      "Interior": [
+        "Chrome",
+        "Gauge",
+        "Interior",
+        "InteriorAccent",
+        "InteriorDark"
+      ],
+      "Lights_Head": [
+        "HeadlightLens"
+      ],
+      "Lights_Tail": [
+        "TaillightLens"
+      ],
+      "Lights_Brake": [
+        "BrakeLens"
+      ],
+      "Lights_Reverse": [
+        "ReverseLens"
+      ],
+      "SteeringWheel": [
+        "Interior",
+        "InteriorDark"
+      ],
+      "Lightbar": [
+        "LightbarBlue",
+        "LightbarHousing",
+        "LightbarRed"
+      ],
+      "Strobes": [
+        "StrobeBlue",
+        "StrobeRed"
+      ],
+      "Wheel_FR": [
+        "BrakeDisc",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_FR": [
+        "Caliper"
+      ],
+      "Wheel_FL": [
+        "BrakeDisc",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_FL": [
+        "Caliper"
+      ],
+      "Wheel_RR": [
+        "BrakeDisc",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_RR": [
+        "Caliper"
+      ],
+      "Wheel_RL": [
+        "BrakeDisc",
+        "Rim",
+        "Rubber"
+      ],
+      "Caliper_RL": [
+        "Caliper"
+      ]
+    },
+    "dimension_notes": "length = body shell nose to tail, length_overall = Body incl. push bar; height = roof skin, height_overall = top of the light bar / roof equipment; width = body without mirrors",
+    "lightbar_aabb": {
+      "min": [
+        -0.5623,
+        1.2429,
+        0.1311
+      ],
+      "max": [
+        0.5623,
+        1.3718,
+        0.3893
+      ]
+    }
+  },
+  "glb": {
+    "path": "res://assets/imported/police/police_interceptor.glb",
+    "bytes": 2156416,
+    "nodes": [
+      "Body",
+      "Caliper_FL",
+      "Caliper_FR",
+      "Caliper_RL",
+      "Caliper_RR",
+      "Glass",
+      "Interior",
+      "Lightbar",
+      "Lights_Brake",
+      "Lights_Head",
+      "Lights_Reverse",
+      "Lights_Tail",
+      "Socket_CamBumper",
+      "Socket_CamCockpit",
+      "Socket_CamHood",
+      "Socket_Exhaust",
+      "Socket_Exhaust2",
+      "Socket_HeadlightL",
+      "Socket_HeadlightR",
+      "Socket_LightbarL",
+      "Socket_LightbarR",
+      "SteeringWheel",
+      "Strobes",
+      "Wheel_FL",
+      "Wheel_FR",
+      "Wheel_RL",
+      "Wheel_RR",
+      "police_interceptor"
+    ],
+    "materials": [
+      "BrakeDisc_police_interceptor",
+      "BrakeLens_police_interceptor",
+      "Caliper_police_interceptor",
+      "Carbon_police_interceptor",
+      "Chrome_police_interceptor",
+      "Gauge_police_interceptor",
+      "Glass_police_interceptor",
+      "Grille_police_interceptor",
+      "HeadlightLens_police_interceptor",
+      "InteriorAccent_police_interceptor",
+      "InteriorDark_police_interceptor",
+      "Interior_police_interceptor",
+      "LightbarBlue_police_interceptor",
+      "LightbarHousing_police_interceptor",
+      "LightbarRed_police_interceptor",
+      "LiveryAmber_police_interceptor",
+      "LiveryNavy_police_interceptor",
+      "LiveryText_police_interceptor",
+      "LiveryWhite_police_interceptor",
+      "Paint_police_interceptor",
+      "ReverseLens_police_interceptor",
+      "Rim_police_interceptor",
+      "Rubber_police_interceptor",
+      "StrobeBlue_police_interceptor",
+      "StrobeRed_police_interceptor",
+      "TaillightLens_police_interceptor",
+      "Trim_police_interceptor",
+      "Underbody_police_interceptor"
+    ],
+    "tris": 60138
+  }
+}

@@ -23,11 +23,21 @@ const SPECIES := {
 	"Tree_Olive": {"far": Far.BROADLEAF, "trunk": 0.3, "leaf": Color(0.5, 0.57, 0.39), "far_k": 0.95},
 	"Tree_Dead": {"far": Far.NONE, "trunk": 0.28, "leaf": Color(0.45, 0.4, 0.34)},
 	"Hedge": {"far": Far.HEDGE, "trunk": 0.0, "leaf": Color(0.22, 0.38, 0.15), "far_k": 0.95},
+	# Murkholm Fen (rally_kit.glb)
+	"Tree_Spruce_A": {"far": Far.CONIFER, "trunk": 0.3, "leaf": Color(0.12, 0.24, 0.15), "far_k": 1.0},
+	"Tree_Spruce_B": {"far": Far.CONIFER, "trunk": 0.24, "leaf": Color(0.14, 0.26, 0.16), "far_k": 1.0},
+	"Tree_Willow": {"far": Far.BROADLEAF, "trunk": 0.36, "leaf": Color(0.45, 0.55, 0.26), "far_k": 1.0},
+	"Tree_Alder": {"far": Far.BROADLEAF, "trunk": 0.26, "leaf": Color(0.24, 0.38, 0.15), "far_k": 1.0},
+	"Tree_Birch_Swamp": {"far": Far.BROADLEAF, "trunk": 0.17, "leaf": Color(0.5, 0.6, 0.25), "far_k": 1.0},
+	"Tree_Snag": {"far": Far.NONE, "trunk": 0.22, "leaf": Color(0.4, 0.36, 0.3)},
 }
 
 const FOLIAGE := ["Tree_Oak_A", "Tree_Oak_B", "Tree_Pine_A", "Tree_Pine_B", "Tree_Poplar", "Tree_Birch", "Tree_Palm",
-	"Tree_Olive", "Tree_Dead", "Bush_A", "Bush_B", "Bush_Desert", "Hedge", "Flowers_Tuft", "Reeds"]
-const SOLID := ["Cactus_A", "Cactus_B", "Rock_A", "Rock_B", "Rock_C", "Rock_Large", "Rock_Red", "Hay_Bale", "Log_Pile"]
+	"Tree_Olive", "Tree_Dead", "Bush_A", "Bush_B", "Bush_Desert", "Hedge", "Flowers_Tuft", "Reeds",
+	"Tree_Spruce_A", "Tree_Spruce_B", "Tree_Willow", "Tree_Alder", "Tree_Birch_Swamp", "Tree_Snag", "Reeds_Tall", "Sedge_Tuft",
+	"Fern_Clump"]
+const SOLID := ["Cactus_A", "Cactus_B", "Rock_A", "Rock_B", "Rock_C", "Rock_Large", "Rock_Red", "Hay_Bale", "Log_Pile",
+	"Stump_Roots", "Log_Fallen", "Moss_Hummock", "Lily_Pads"]
 
 const BARK := Color(0.37, 0.28, 0.2, 0.0)
 const BARK_DARK := Color(0.27, 0.21, 0.16, 0.0)

@@ -1,0 +1,30 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/police/police_level.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+level = 4
+title = "Lockdown"
+max_units = 5
+patrol_weight = 0.3
+interceptor_weight = 0.4
+suv_weight = 0.3
+reinforce_delay = 6.0
+nudge = true
+pit = true
+box_in = true
+head_on = true
+roadblocks = true
+spikes = true
+helicopter = false
+attack_cooldown = 9.0
+roadblock_interval = 35.0
+traffic_cap = 0.75
+heat_rate = 2.6
+lose_time = 6.0
+search_time = 26.0
+cooldown_time = 10.0
+arrest_rate = 0.22
+fine_multiplier = 2.0
+escape_reward = 1600

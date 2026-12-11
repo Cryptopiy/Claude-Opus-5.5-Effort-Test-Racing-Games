@@ -370,3 +370,159 @@ Design contract: `docs/CITY_DESIGN.md`; result, numbers and known issues: `docs/
 - Numbers (1600x900, q2): city route 80.4 FPS avg / p5 60.5, ring q2 116.6 / 85.0 (before 118.4 / 83.4).
 - Known limitations: see `docs/CITY_REPORT.md` (city average at the budget edge, weather matrix not shot,
   bright glass towers at night).
+
+## Police (task 6)
+
+Design contract: `docs/POLICE_DESIGN.md`; result, numbers and known issues: `docs/POLICE_REPORT.md`; API:
+`docs/SYSTEM_CONTRACTS.md` "Police".
+
+- Code: `scripts/police/` (`police_manager.gd` = `Game.police`: states, wanted level, arrest and escape;
+  `police_ctx.gd` shared state; `police_unit.gd` one police car; `police_drive.gd` + `police_path.gd` +
+  `police_router.gd` the driver (road graph far away, free pursuit near, off-road); `police_tactics.gd` roles, PIT
+  and nudges; `police_spawner.gd` spawn and retire out of view; `police_witness.gd` violations with range and line
+  of sight; `police_patrols.gd` patrols and radar posts; `police_hideouts.gd`; `police_roadblocks.gd` +
+  `police_props.gd` + `police_spikes.gd`; `police_heli.gd`; `police_lights.gd`; `police_economy.gd` +
+  `police_fines.gd` + `police_level.gd`; UI: `police_hud.gd`, `police_hud_view.gd`, `police_hud_blips.gd`,
+  `police_report.gd`; `police_console.gd`; `police_qa.gd` a chase for QA runs of the game itself).
+- Data: `data/police/level_1..5.tres`, `data/police/fines.tres`, `data/police/cars/police_*.tres` (CarData of the
+  three cars). Assets: `assets/imported/police/*.glb`, shaders `assets/shaders/police_*.gdshader`. All of it is
+  loaded as resources, so `export_presets.cfg` needs no extra include filter.
+- Blender sources: `tools/blender/police/*.py` (collection `SUNWARD_GODOT/Police` of the master file; back-up in
+  `backups/blender/` before the first write).
+- In the game: setting "Police: Off / Rare / Normal / Often" (pause menu and F2), console `police on|off`,
+  `police <1..5>`, `police clear`, `police bust`, `police roadblock`, `police heli`. No sirens: sound is untouched.
+- Police is off in test and benchmark runs (`Settings.test_run`, `Game.benchmark_mode`, every `--qa=...`); a test
+  switches it on with `Game.police.set_ambient(true)` and `--police=on` does the same from the command line (used
+  for the A/B benchmark of the patrols).
+- Tests (all with `--audio-driver Dummy`, wrapped in a timeout, one at a time):
+  `res://tools/tests/police_verify.tscn -- --part=<name>` with
+  `detect` (every violation, with and without a witness), `rules` (events, radar zones, the loopholes a chase
+  closes), `levels` (`--only=<n>` one level, `--trace=1` a line per unit every two seconds with what cuts its
+  line of sight), `chase` (`--where=highway|city|ring|dirt|mountain|all`), `bust`, `escape` (level 2 on the expressway; `--level=`,
+  `--car=`, `--speed=`, `--road=`, `--lead=<m>`, `--gap=<km/h>` and `--rb=<s>` try other levels, cars and roadblock
+  intervals), `search`, `hideouts`
+  (tunnel, viaduct, forest, alley, yard), `roadblock` (`--where=highway|ring|mountain|city`), `spikes`, `heli`,
+  `peds`, `traffic`, `soak` (`--secs=900`), `perf` (`--where=open|city --secs=60`; every leg prints where the frame goes, `--legs=off,chase` runs a part of
+  it), `hud`, `console`, `rails` (a far
+  patrol carried along its lane, a frozen post; a driver that stands behind a standing car with the oncoming
+  lane blocked further on must get round both, and a driver that faces the wrong way on the two-lane ring road must turn round within
+  the road and its verges; `--trace=1` logs both twice a second), `cost` (what ambient units cost with the player parked:
+  `--legs=none,post,post_far,cruise2,cruise2_far`, `--trace=1`; `--rounds=<n>` repeats the legs interleaved and
+  prints mean and spread of the difference to `none`; more legs isolate one cost each: `post_far_noblips`,
+  `post_far_nomgr`, `post_far_bare`, `none_redraw`, `none_dot`, `none_dot_rect`, `none_dot_tex`).
+  `chase --trace=1 --tag=<name>` also writes `<place>_trace.csv` (a row per unit every 0.25 s: speed, wanted
+  speed and why it is limited, lateral position with the chosen line in the column `across`; rows with uid -2
+  are the traffic near a unit) and the log has a `[police] hit unit=...` line for every contact.
+  `roadblock --trace=1` logs the fugitive twice a second on its way to the block (speed, state, lane, steer,
+  stuck, wall), `bust --trace=1` logs the drive-off phase with the units near. The chase scenarios run real
+  physics with traffic and scatter from run to run: run a failed scenario again before reading it as a bug.
+  Options: `--hour=`, `--weather=`, `--traffic=`, `--car=`, `--tag=<name>` (frames go to
+  `qa_output/police/<name>/<part>/`, for the rounds by night or in the rain). Prints `[police] PASS|FAIL ...` and
+  `failures: N`; screenshots go to `qa_output/police/<part>/`.
+- A chase without a test scene (also in the exported game): `-- --qa=drive --road=ring --police-qa=<level>[,<delay>]
+  [--police-qa-out=<folder>]` forces that wanted level while the QA autopilot drives, prints `[police-qa] ...`
+  every two seconds and saves three frames `police_qa_<n>.png`.
+- `--police-prof` (any run): microseconds per tick of every part of the police logic, one line every ten seconds.
+  It also prints how many units were full rigid bodies, carried on rails or parked frozen, and the physics tick.
+- `--police-lawful` (with `--police=on`): violations are watched for as always but start no chase. The QA
+  autopilot runs red lights in sight of a patrol; without this switch a "patrols, no chase" benchmark turns into
+  a chase half-way.
+- Before / after frame rates: `python tools/gfx/perf_batch.py <tag> [ring_900_q2 city_900_q2 ring_1080_high
+  city_1080_high]` (reports in `qa_output/police/perf/<tag>/`, extra arguments through the environment variable
+  `PERF_EXTRA`, e.g. `--police=on --police-lawful`). Single runs scatter by about 5 % on a PC with other programs open: compare
+  back-to-back runs and average several.
+
+## Calm interface (task 6, section 3A)
+
+UI look: every HUD colour, size and text helper lives in `scripts/ui/ui_style.gd`, every menu one in
+`scripts/ui/menu_style.gd`. One typeface, one accent (`ACCENT`, amber); `WARN` and `GOOD` only for state. Do not
+hard-code colours or font sizes in widgets.
+
+`--qa=uishots` (`scripts/main/qa_ui.gd`) renders the fixed HUD scenes and writes `coverage.txt/json` (per-widget
+screen share) next to the shots; `--gps-road=<id>` forces a route. Before / after pairs are in
+`docs/screenshots/ui_minimal/`. HUD screen share in ordinary driving: 10.47 % before, 1.75 % after (all measured
+scenes 1.7-4.1 % after, 10.5-23.5 % before). Event markings in the world are thin posts with a strip
+(`scripts/activities/gate_builder.gd`, `assets/shaders/activity_strip.gdshader`) instead of inflatable arches.
+
+## Murkholm Fen rally zone (task 7)
+
+Design contract: `docs/RALLY_DESIGN.md`; API: `docs/SYSTEM_CONTRACTS.md` "Rally zone".
+
+- Code: `scripts/rally/` (`rally_layout.gd` the hand-authored layout, `rally_gen.gd` the bake side owned by
+  `WorldGen` as `rally`, `rally_world.gd` = `Game.world.rally` water and zone queries, `rally_builder.gd` service
+  park, sawmill, signs, ford gauges, corduroy logs, spectator areas, `rally_bridges.gd` timber bridges (called by
+  `RoadBuilder`), `rally_ruts.gd` lasting ruts, `fen_dressing.gd` vegetation (called by `dressing_rules.gd`),
+  `fen_ambience.gd` mist and fireflies, `rally_stage.gd` / `rally_cross.gd` the events, `pace_notes.gd` +
+  `pace_hud.gd` the co-driver). Events: `EventPlanner._plan_rally` (`RALLY_STAGES`, `RALLY_JUMPS`, `RALLY_DRIFT`,
+  `RALLY_FLAGS`). Surfaces: `data/surfaces/{mud,mud_deep,gravel_wet,planks,water_shallow}.tres`. Kit:
+  `assets/imported/props/rally_kit.glb` from `tools/blender/rally/*.py` (collection `SUNWARD_GODOT/Rally`).
+- Bake: the zone is part of the normal world bake (`tools/bake_world.gd`, then `tools/make_events.gd`). Inside
+  `WorldGen`: `RallyGen.new()` in `_init`, `compute_levels()` in `generate()` (stream and pool levels from the
+  overlaid ground) before the natural terrain, `apply()` in `natural_height()` (micro relief, bogs, stream channels, pools, the
+  Wend riffle, levelled pads; returns its input outside `RallyLayout.ZONE`), the rally roads after every other road
+  with `shape_profile()` per road (fords, timber bridges, jumps, mud dips, flags 16 / 32), then `record_roads()`
+  (stage s-ranges and the feature list) and, from `bake_world.gd`, `bake_maps()` (`rally_surface.png`,
+  `rally_mask.png`) and `meta()` (`world_meta.json` "rally"). The log prints `[rally] stage ...`, `[rally] N
+  features`, `rally road <id> ... timber bridges n fords n` and `[rally] maps ...`. The zone outline keeps 40 m from
+  the Ring, the Expressway and Pinewood Track, so the world outside it bakes identically.
+- Editing `rally_layout.gd` (metres, X east, Z south; re-bake, then `make_events.gd`, `check_crossings.py` and
+  `rally_verify --part=world` after every change):
+  - stage: an entry in `STAGES` (`id`, `name`, `kind`, `road`, `from` / `to` points snapped to the nearest road
+    samples, in the road's direction, `desc`) plus an entry with the same id in `EventPlanner.RALLY_STAGES` (title,
+    start / finish trim, rivals); without the planner entry the stage is recorded but no event is made. The world
+    test expects 3 stages of 2..3.5 km;
+  - feature: an entry in `FEATURES` (`road`, `kind`, `at`): `jump` (`h`, `up`, `down`, `name`; add it to
+    `RALLY_JUMPS` for a jump event), `mud` (`len`, `depth`, deep mud surface), `corduroy` (`len`, planks and log
+    meshes), `rough` (`len`, ruts / mud surface). Names show in the pace notes;
+  - stream: an entry in `STREAMS` (`id`, `name`, `hw`, `depth`, `bank`, `pts` from the source to the Wend) or a pool
+    in `PONDS` (`splash: true` for a flat ford pool). Levels come from the terrain at bake time. Where a rally road
+    crosses it the default is a ford (road `FORD_DEPTH` 0.3 m under the level, ramps at `FORD_GRADE`); list the
+    point in `CROSSINGS` with `"kind": "bridge"` for a timber bridge (deck `BRIDGE_CLEAR` 1.7 m over the water).
+    Streams and pools are matched by index with the baked meta: append, do not reorder.
+- Tests (with `--audio-driver Dummy`, wrapped in a timeout, one at a time):
+  `res://tools/tests/rally_verify.tscn -- --part=<name>`, prints `[rally] PASS|FAIL ...` and `failures: N` (exit
+  code 1 on failure); frames go to `qa_output/rally/verify/<part>/`.
+  - `world` (headless, data only): road lengths (>= 8 km), stages, feature counts (fords >= 4, timber bridges >= 2,
+    jumps >= 3, mud baths >= 3, corduroy >= 2), streams and pools, the three entries, and the world outside the
+    zone unchanged against a copy of the pre-rally bake in `qa_output/rally/world_before/` (`heights.bin`,
+    `surface.png`, `road_dist.png`, `roads.json`): heights, maps, old roads and junctions, dressing outside the
+    zone; plus fen forest and undergrowth counts;
+  - `water`: ford depths, decks above the water, a drive through a ford (drag, splash, washed and wet paint, no
+    water reset); `surfaces`: the new surfaces on the rally roads, tyre differences, rain softening, a mud bath
+    drive (mud on the paint, clods, lasting ruts), a road car pulling out of deep mud from standstill;
+  - `stages`: planned events, map markers and stage teleports, pace notes of every stage, a full SS2 run (countdown,
+    rewind off, co-driver HUD, splits, medal, best run saved) and a second run with deltas, police in the fen;
+  - `drive`: every stage and one rallycross lap on three cars (rally car, sports car, pickup) with a careful driver,
+    nobody stuck; table in `qa_output/rally/drive_times.txt`; `--only=<stage name prefix>` (e.g. `--only=SS2`),
+    `--cars=granite_rally,castellan_gt,hauler_2500`; fast with `--fixed-fps 60`;
+  - `rivals`: Peatbowl Rallycross (3 laps, 3 rivals) and SS3 Sedgewallow with 3 rival crews;
+  - `perf` (in a window, 1920x1080 high): drives the stage road for `--secs=` seconds (default 180), average, p5,
+    p1, worst frame, memory; `qa_output/rally/perf_<tag>.json` (`--tag=`, default `fen`); passes at >= 80 FPS
+    average, p5 >= 55, no frame over 50 ms. Every frame over 40 ms is listed as `perf slow frame: ...` (car position,
+    process / physics ms, new nodes, draws, texture and buffer memory added that frame); `--wait=` seconds of standing
+    before the drive (default 2) tells a place-bound spike from a time-bound one (this is how the one 55-78 ms frame of every
+    run was found: the main world's reflection atlas, about 0.5 GB, allocated when the first tunnel probe entered the
+    view beside the Ring; `main.gd` now allocates it behind the loading screen with a tiny probe, `AtlasWarmup`);
+  - `look`: polish rounds of views x conditions, `--round=N --views=ford,bridge,mud,corduroy,jump,park,sawmill,rx,
+    forest,crossroads,aerial --conds=7@clear,21.5@clear,...` (hour@weather), frames in `look_r<N>/`;
+  - `shots`: the showcase stills and driving frames (ford splash, jump, mud, the muddy car); the best of them go
+    to `docs/screenshots/rally/`. `--still=0` retakes only the driving frames (numbered from 01 then).
+  - `cost` (in a window): where the zone's frame time goes, seen from a road beside it (`--road=ring --s=2300`):
+    hides one part of the zone at a time (`--setups=all,rally_off,tree_full,tree_proxy,tree_low,tree_far,plant,rest,
+    no_shadow,zone_off`) and prints frame ms, draw calls and render CPU per setup, then the costliest remaining meshes.
+- Diagnostic switches (user args after `--`, any scene): `--qa-no-fen` leaves the fen vegetation out of the dressing
+  (the zone keeps the generic one), `--qa-no-rally` skips the rally water, builder and events too. They only exist to
+  compare frame times (`PERF_EXTRA="--qa-no-fen" python tools/gfx/perf_batch.py ...`); the game never passes them.
+- `python tools/check_crossings.py` now also checks water: every road sample in the Wend, a fen stream, a pool or a
+  lake must be a bridge (flag 1 / 32), a tunnel (2) or a ford (16), and a ford may have at most 0.4 m of water over
+  the road. It prints `FORD <road> through <water>: deepest d m`, `WATER ...` for every unflagged wet sample and a
+  summary line `fords: n (too deep n), bridged water crossings: n, unflagged water samples: n` (all problems 0).
+  At-grade crossings of two rally roads (the stage crossroads by Sedgewallow) are intended and print as
+  `RALLY CROSSROADS ...`; they are not counted as unintended crossings.
+- Existing tests that learned about the zone (the rules outside it are unchanged): `dressing_rules_test` checks the
+  fen instances against the `fen_dressing.gd` clearances (lily pads must lie on the water, snags may stand in it);
+  `dressing_proplib_test` lets the props in `HANGING` (city awning, timber bridge deck and trestle) hang below their
+  origin; `fix2_world_verify` p10 logs, but does not count, river bank samples covered by fen water (stream mouths at
+  the Wend's level); `--qa=teleports` accepts `gravel_wet` and `planks` as road surfaces.
+- Perf runs need a free GPU: a render or a video export in the background halves the zone FPS (see
+  `docs/RALLY_REPORT.md`). Check the GPU load first (Task Manager, or `Get-Counter "\GPU Engine(*engtype_3D)\Utilization Percentage"`).

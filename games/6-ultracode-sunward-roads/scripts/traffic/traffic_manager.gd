@@ -26,6 +26,7 @@ const MAX_SWAPS := 2
 const KIN_SOLID_DIST := 175.0
 ## Kinematic vehicles this close to the player also brake for it (and for crashed cars).
 const KIN_PROBE_DIST := 260.0
+const AI_PROBE_MARGIN := 15.0
 ## Parked cars keep this much room to the widest vehicle allowed in the lane beside them.
 const PARK_CLEARANCE := 0.3
 ## Traffic switches its lights on this far before a tunnel.
@@ -73,6 +74,9 @@ const PARKED_OUT := 420.0
 ## An oncoming race rival over the centre line: traffic edges over toward the verge (this far from the paved edge)
 ## and squeezes past it at walking pace (faster with more room) instead of standing nose to nose with it.
 const VERGE_MARGIN := 0.25
+## Traffic makes room for a car with emergency lights closing in from within this distance (m), by this much.
+const EMERGENCY_YIELD_DIST := 75.0
+const EMERGENCY_NUDGE := 1.1
 const SQUEEZE_SPEED := 2.5
 const AI_WAIT_GAP := 6.0
 ## Traffic headlight pools fade in / out with camera distance, so the switch between the far model (lenses only)
@@ -133,6 +137,18 @@ var _player_pos := Vector3.INF
 var _player_vel := Vector3.ZERO
 ## CarControllers; untyped so a rival freed mid-frame can be skipped with is_instance_valid().
 var _ai_cars: Array = []
+## What the leader search needs from each AI car, read once per update (not once per vehicle and car).
+var _ai_pos: PackedVector3Array = []
+var _ai_vel: PackedVector3Array = []
+var _ai_fwd: PackedVector3Array = []
+var _ai_half: PackedVector2Array = []
+## Stretches of road somebody closed (police roadblocks): [{position, forward, half_len, half_width}]; traffic
+## stops short of them. And cars with emergency lights on: [{position, velocity}]; traffic gives them room.
+## Both come from Game.police.traffic_info() when the police subsystem is there.
+var closures: Array = []
+var emergencies: Array = []
+## Planning ticks in which a vehicle made room for an emergency car (tests).
+var yield_ticks: int = 0
 var _cam_fwd := Vector3.FORWARD
 var _fill: float = 0.0
 var _spawn_cells: Array = []
@@ -787,12 +803,29 @@ func _process(delta: float) -> void:
 			_print_debug()
 
 
-## Cars driven by the activities (race rivals, also while they cruise off after a race).
+## Cars driven by the game (race rivals, also while they cruise off after a race, and police cars).
 func _refresh_ai_cars() -> void:
-	_ai_cars.clear()
-	var acts: Node = Game.activities
-	if acts != null and acts.has_method("get_ai_cars"):
-		_ai_cars.assign(acts.call("get_ai_cars"))
+	_ai_cars.assign(Game.ai_cars())
+	_ai_pos.clear()
+	_ai_vel.clear()
+	_ai_fwd.clear()
+	_ai_half.clear()
+	for o in _ai_cars:
+		if is_instance_valid(o):
+			var ai: CarController = o
+			var xf := ai.global_transform
+			_ai_pos.append(xf.origin)
+			_ai_vel.append(ai.linear_velocity)
+			_ai_fwd.append(-xf.basis.z)
+			_ai_half.append(Vector2(ai.data.body_size.z * 0.5, ai.data.body_size.x * 0.5))
+	var pol: Node = Game.police
+	if pol != null and pol.has_method(&"traffic_info"):
+		var info: Dictionary = pol.call(&"traffic_info")
+		closures = info["closures"]
+		emergencies = info["emergencies"]
+	elif not closures.is_empty() or not emergencies.is_empty():
+		closures = []
+		emergencies = []
 
 
 ## Only reached while paused when photo mode wakes the time-reactive group after changing the time or weather:
@@ -1161,11 +1194,48 @@ func _find_leader(v: TrafficVehicle) -> void:
 		_probe_obstacles(v, reach)
 	# Activity AI cars (race rivals) can be anywhere, also near kinematic traffic.
 	_nudge_want = 0.0
-	for o in _ai_cars:
-		if is_instance_valid(o):
-			var ai: CarController = o
-			_probe(v, ai.global_position, ai.linear_velocity, ai.data.body_size.z * 0.5, ai.data.body_size.x * 0.5, reach, false, -ai.global_transform.basis.z, true)
+	# (a car further than the reach plus both bodies can neither be in the way nor beside the lane: _probe would
+	# return without a word, so it is not asked)
+	var vp := v.position
+	var far2 := (reach + AI_PROBE_MARGIN) * (reach + AI_PROBE_MARGIN)
+	for i in _ai_pos.size():
+		var ap := _ai_pos[i]
+		var ax := ap.x - vp.x
+		var az := ap.z - vp.z
+		if ax * ax + az * az > far2:
+			continue
+		var half := _ai_half[i]
+		_probe(v, ap, _ai_vel[i], half.x, half.y, reach, false, _ai_fwd[i], true)
+	for c: Dictionary in closures:
+		_probe(v, c["position"], Vector3.ZERO, float(c["half_len"]), float(c["half_width"]), reach, false, c["forward"])
+	if not emergencies.is_empty():
+		_yield_to_emergency(v)
 	v.nudge = _nudge_want
+
+
+## A car with its emergency lights on is closing in along the road (from behind or head on): the vehicle edges
+## over to the verge and eases off until it has passed.
+func _yield_to_emergency(v: TrafficVehicle) -> void:
+	if v.conn != null:
+		return
+	for e: Dictionary in emergencies:
+		var rel: Vector3 = (e["position"] as Vector3) - v.position
+		if absf(rel.y) > 6.0:
+			continue
+		rel.y = 0.0
+		var d := rel.length()
+		if d > EMERGENCY_YIELD_DIST or d < 0.5:
+			continue
+		var ev: Vector3 = e["velocity"]
+		ev.y = 0.0
+		if ev.length() < 8.0 or ev.normalized().dot(-rel / d) < 0.75:
+			continue
+		if v.lane.outer:
+			var room := maxf(v.lane.road.width * 0.5 - v.lane.offset - v.half_width - VERGE_MARGIN, 0.0)
+			_nudge_want = maxf(_nudge_want, minf(room, EMERGENCY_NUDGE))
+		v.pass_cap = minf(v.pass_cap, maxf(v.v_desired * 0.55, 6.0))
+		yield_ticks += 1
+		return
 
 
 func _consider(v: TrafficVehicle, w: TrafficVehicle, d: float) -> void:

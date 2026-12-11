@@ -26,6 +26,8 @@ var values: Dictionary = {
 	# world
 	"traffic_density": 0.6,
 	"pedestrian_density": 0.6,
+	# police on the roads: 0 off, 1 rare, 2 normal, 3 often
+	"police_frequency": 2,
 	# audio
 	"volume_master": 0.85,
 	"volume_engine": 1.0,

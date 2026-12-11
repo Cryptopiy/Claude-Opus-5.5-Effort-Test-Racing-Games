@@ -9,7 +9,7 @@ const HALF := 2048.0           # heightmap covers [-HALF, HALF] on both axes
 const PLAY_HALF := 1960.0      # drivable area limit
 const SEA_LEVEL := 0.0
 
-enum RoadClass { HIGHWAY, REGIONAL, MOUNTAIN, STREET, DIRT, GRAVEL, SAND, CITY_AVENUE, CITY_MAIN, CITY_STREET, CITY_LANE, CITY_RING }
+enum RoadClass { HIGHWAY, REGIONAL, MOUNTAIN, STREET, DIRT, GRAVEL, SAND, CITY_AVENUE, CITY_MAIN, CITY_STREET, CITY_LANE, CITY_RING, RALLY_STAGE, RALLY_CROSS, RALLY_TRAIL }
 
 ## Per class: width of the paved surface (m), lanes per direction, shoulder (m), speed limit (km/h),
 ## surface id, traffic allowed, max grade, profile smoothing window (m), markings style.
@@ -28,6 +28,12 @@ const CLASS_INFO := {
 	RoadClass.DIRT: {"width": 5.5, "lanes": 1, "shoulder": 0.5, "limit": 60, "surface": &"dirt", "traffic": false, "grade": 0.14, "smooth": 60.0, "marking": 0},
 	RoadClass.GRAVEL: {"width": 5.5, "lanes": 1, "shoulder": 0.5, "limit": 60, "surface": &"gravel", "traffic": false, "grade": 0.14, "smooth": 60.0, "marking": 0},
 	RoadClass.SAND: {"width": 6.0, "lanes": 1, "shoulder": 0.3, "limit": 50, "surface": &"sand", "traffic": false, "grade": 0.12, "smooth": 50.0, "marking": 0},
+	## Murkholm Fen (RallyLayout): stage roads, the rallycross and the trails. Unpaved, no traffic; short profile
+	## smoothing so they follow the ground (crests), steep grades allowed. The actual surface per metre comes from
+	## the rally surface map (mud, wet gravel, planks, fords).
+	RoadClass.RALLY_STAGE: {"width": 6.2, "lanes": 1, "shoulder": 0.6, "limit": 80, "surface": &"gravel", "traffic": false, "grade": 0.17, "smooth": 33.0, "marking": 0},
+	RoadClass.RALLY_CROSS: {"width": 10.0, "lanes": 1, "shoulder": 0.8, "limit": 70, "surface": &"gravel", "traffic": false, "grade": 0.12, "smooth": 30.0, "marking": 0},
+	RoadClass.RALLY_TRAIL: {"width": 4.8, "lanes": 1, "shoulder": 0.5, "limit": 50, "surface": &"dirt", "traffic": false, "grade": 0.18, "smooth": 30.0, "marking": 0},
 }
 
 const REGIONS := [
@@ -200,10 +206,16 @@ const TUNNEL_ZONES := [[-260, -1250, 230.0]]
 const MAX_CUT := 12.0
 
 
-## Paved road classes (asphalt, traffic): the original HIGHWAY..STREET plus the city classes.
+## Paved road classes (asphalt, traffic): the original HIGHWAY..STREET plus the city classes (not the rally classes
+## appended after them).
 static func is_paved(cls: int) -> bool:
-	return cls <= RoadClass.STREET or cls >= RoadClass.CITY_AVENUE
+	return cls <= RoadClass.STREET or is_city(cls)
 
 
 static func is_city(cls: int) -> bool:
-	return cls >= RoadClass.CITY_AVENUE
+	return cls >= RoadClass.CITY_AVENUE and cls <= RoadClass.CITY_RING
+
+
+## Murkholm Fen roads (RallyLayout.ROADS).
+static func is_rally(cls: int) -> bool:
+	return cls >= RoadClass.RALLY_STAGE and cls <= RoadClass.RALLY_TRAIL

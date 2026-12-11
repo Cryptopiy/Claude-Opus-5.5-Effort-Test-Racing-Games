@@ -18,6 +18,9 @@ func _init() -> void:
 	_save_roads(gen)
 	_save_meta(gen)
 	gen.city.mask_image().save_png(OUT + "city_mask.png")
+	var rm: Dictionary = gen.rally.bake_maps(gen)
+	(rm["surface"] as Image).save_png(OUT + "rally_surface.png")
+	(rm["mask"] as Image).save_png(OUT + "rally_mask.png")
 	var img := MapRenderer.render(gen, 1024)
 	img.save_png(OUT + "minimap.png")
 	var dbg := MapRenderer.render(gen, 2048, true)
@@ -105,6 +108,7 @@ func _save_meta(gen: WorldGen) -> void:
 		"pois": pois, "lakes": lakes, "river": river, "stats": stats, "holes": hole_list,
 		"city": {"name": CityLayout.NAME, "outline": CityLayout.OUTLINE, "falloff": CityLayout.FALLOFF,
 			"ground": [CityLayout.G0, CityLayout.GX, CityLayout.GZ], "nodes": gen.nodes.size(), "mask_rect": gen.city.mask_rect()},
+		"rally": gen.rally.meta(gen),
 		"log": Array(gen.log_lines),
 	}
 	var f := FileAccess.open(OUT + "world_meta.json", FileAccess.WRITE)

@@ -56,7 +56,7 @@ func _init() -> void:
 
 func _build() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_panel = Style.panel(Color(0.04, 0.05, 0.085, 0.9), 16, 20, 1, Color(1, 1, 1, 0.08))
+	_panel = Style.panel(Color(0.045, 0.05, 0.065, 0.88), 10, 20, 1, Style.LINE)
 	_panel.anchor_left = 1.0
 	_panel.anchor_right = 1.0
 	_panel.offset_left = -500
@@ -65,7 +65,7 @@ func _build() -> void:
 	add_child(_panel)
 	var v := Style.vbox(8)
 	_panel.add_child(v)
-	v.add_child(Style.title("Photo mode", 34))
+	v.add_child(Style.title("Photo mode", 26))
 	v.add_child(Style.accent_bar(120, 4))
 	v.add_child(Style.spacer(4))
 	_add_slider(v, "fov", "Field of view", 15.0, 110.0, 1.0, 60.0, func(x: float) -> String: return "%d°" % roundi(x))
@@ -89,7 +89,7 @@ func _build() -> void:
 		btns.add_child(bt)
 	v.add_child(btns)
 
-	_hints = Style.panel(Color(0.03, 0.04, 0.07, 0.78), 12, 10)
+	_hints = Style.panel(Color(0.03, 0.035, 0.05, 0.6), 8, 10, 0)
 	_hints.anchor_top = 1.0
 	_hints.anchor_bottom = 1.0
 	_hints.offset_left = 36

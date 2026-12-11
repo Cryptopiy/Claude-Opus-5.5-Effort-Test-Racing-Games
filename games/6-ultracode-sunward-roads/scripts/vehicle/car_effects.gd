@@ -12,6 +12,10 @@ signal backfire(strength: float)
 const FxLib := preload("res://scripts/fx/fx_library.gd")
 const SkidMarks := preload("res://scripts/fx/skid_marks.gd")
 const BrakeGlow := preload("res://scripts/fx/brake_glow.gd")
+const RallyRuts := preload("res://scripts/rally/rally_ruts.gd")
+## Dirt colour on the paint: dusty road dirt .. dark wet fen mud (car_paint.gdshader dirt_color).
+const DIRT_DUST := Color(0.42, 0.34, 0.24)
+const DIRT_MUD := Color(0.2, 0.145, 0.085)
 
 const NPC_MAX_ACTIVE := 6
 const NPC_RANGE := 90.0
@@ -34,6 +38,12 @@ class WheelFx:
 	var mark_last: Vector3
 	var mark_last_alpha: float = 0.0
 	var mark_alpha: float = 0.0
+	## Murkholm Fen extras, built the first time the car meets soft ground or water (car_effects _ensure_soft_fx)
+	var splash: GPUParticles3D
+	var clods: GPUParticles3D
+	var rutting: bool = false
+	var rut_last: Vector3
+	var rut_alpha: float = 0.0
 
 static var _npc_active: int = 0
 static var _dirt_memory: Dictionary = {}
@@ -61,12 +71,20 @@ var _scrape_speed: float = 0.0
 var _scrape_local: Vector3 = Vector3.ZERO
 var _brakes: BrakeGlow
 var _skids: SkidMarks
+var _ruts: RallyRuts
+var _soft_fx: bool = false
+## Share of the dirt on the paint that is fen mud (0 dust .. 1 mud): tints the dirt colour.
+var mud_share: float = 0.0
+var _mud_sent: float = -1.0
 var _visual: CarVisuals
 var _lod_timer: float = 0.0
 var _wet_timer: float = 0.0
 var _water_timer: float = 0.0
 var _splash_wet: float = 0.0
 var _in_water: bool = false
+## Spray strength while in water: full in a lake or river, lighter when only the wheels stand in a ford (the splash
+## sheets carry the look there; a full spray cloud read as grey smoke at night).
+var _water_spray: float = 1.0
 var _dirt_sent: float = -1.0
 var _pop_chance: float = 0.5
 var _arm_t: float = 0.0
@@ -340,6 +358,17 @@ static func _dust_factor(id: StringName) -> float:
 			return 0.85
 		&"grass":
 			return 0.3
+		# Murkholm Fen: wet ground throws clods and water, not dust
+		&"mud":
+			return 0.12
+		&"mud_deep":
+			return 0.05
+		&"water_shallow":
+			return 0.0
+		&"gravel_wet":
+			return 0.3
+		&"planks":
+			return 0.15
 	return 0.6
 
 
@@ -359,6 +388,9 @@ func _update_wheels(delta: float) -> void:
 		var dust_i := 0.0
 		var spray_i := 0.0
 		var mark_i := 0.0
+		var splash_i := 0.0
+		var clod_i := 0.0
+		var rut_i := 0.0
 		if live and w.contact and s != null:
 			var slide := w.skid
 			if abs_cap and w.brake_force > 1.0 and not (car.in_handbrake > 0.1 and not w.front):
@@ -371,11 +403,21 @@ func _update_wheels(delta: float) -> void:
 			elif not paved:
 				var roll := smoothstep(3.0, 24.0, v) * (0.3 if w.front else 0.6)
 				dust_i = clampf((roll + smoothstep(0.08, 0.6, slide) * 0.9) * _dust_factor(s.id), 0.0, 1.0)
+				# Rain settles the dust: a soaked dirt road throws water and clods, not a cloud.
+				dust_i *= 1.0 - 0.85 * smoothstep(0.15, 0.7, w.wetness)
 			# Per-wheel wetness: 0 on covered road (tunnels), so no spray under a roof.
 			if paved and w.wetness > 0.3:
 				spray_i = (w.wetness - 0.3) / 0.7 * smoothstep(6.0, 28.0, v) * (0.55 if w.front else 1.0)
 			if _in_water:
-				spray_i = maxf(spray_i, smoothstep(1.5, 10.0, v))
+				spray_i = maxf(spray_i, smoothstep(1.5, 10.0, v) * _water_spray)
+			# Fords and pools: sheets of water by depth and speed, the front wheels push the bow wave.
+			if w.water > 0.03:
+				splash_i = smoothstep(0.03, 0.32, w.water) * smoothstep(1.2, 11.0, v) * (1.0 if w.front else 0.7)
+				spray_i = maxf(spray_i, splash_i * 0.45)
+			var cf := _clod_factor(s.id)
+			if cf > 0.0:
+				clod_i = clampf((smoothstep(3.0, 20.0, v) * 0.4 + smoothstep(0.08, 0.5, slide) + smoothstep(0.15, 0.6, absf(w.slip_long)) * 0.6) * cf, 0.0, 1.0)
+			rut_i = s.rut * clampf(0.55 + 0.45 * w.load / maxf(w.static_load, 1.0), 0.4, 1.3)
 			if s.skid_color.a > 0.0:
 				mark_i = smoothstep(0.2, 0.7, slide) * s.skid_color.a * (1.0 - damp * 0.5)
 				if s.id == &"sand" or s.id == &"snow":
@@ -394,7 +436,77 @@ func _update_wheels(delta: float) -> void:
 		if fx.spray != null:
 			fx.spray.transform = Transform3D(flip, contact_local + Vector3(0, 0.14, w.radius * 0.6 * back))
 			_set_ratio(fx.spray, spray_i)
+		if (splash_i > 0.0 or clod_i > 0.0) and not _soft_fx:
+			_ensure_soft_fx()
+		if fx.splash != null:
+			fx.splash.transform = Transform3D(flip, contact_local + Vector3(0, 0.1, w.radius * 0.3 * back))
+			_set_soft_ratio(fx.splash, splash_i)
+		if fx.clods != null:
+			fx.clods.transform = Transform3D(flip, contact_local + Vector3(0, 0.12, w.radius * 0.7 * back))
+			_set_soft_ratio(fx.clods, clod_i)
 		_update_mark(fx, w, mark_i, delta)
+		_update_rut(fx, w, rut_i if live else 0.0)
+
+
+## Fen emitters only run while they emit (none of this exists or costs anything away from soft ground / water).
+func _set_soft_ratio(p: GPUParticles3D, r: float) -> void:
+	_set_ratio(p, r)
+	var on := r > 0.0
+	if p.emitting != on and (on or p.amount_ratio == 0.0):
+		p.emitting = on
+
+
+func _ensure_soft_fx() -> void:
+	_soft_fx = true
+	if not full_detail:
+		return
+	for fx in _wheels:
+		fx.splash = _emitter(FxLib.splash_process(), FxLib.soft_material(&"splash"), _n(70), 1.1, AABB(Vector3(-30, -4, -30), Vector3(60, 16, 60)))
+		fx.clods = _emitter(FxLib.clod_process(), FxLib.soft_material(&"mud"), _n(60), 0.9, AABB(Vector3(-30, -4, -30), Vector3(60, 14, 60)))
+		fx.splash.emitting = false
+		fx.clods.emitting = false
+
+
+static func _clod_factor(id: StringName) -> float:
+	match id:
+		&"mud_deep":
+			return 1.0
+		&"mud":
+			return 0.75
+		&"gravel_wet":
+			return 0.2
+	return 0.0
+
+
+## Lasting ruts on soft ground: continuous while the wheel rolls over it (deeper under load), joined segments.
+func _update_rut(fx: WheelFx, w: CarController.Wheel, target: float) -> void:
+	if target <= 0.0 or not w.contact or w.surface == null:
+		if fx.rutting and _ruts != null and fx.rut_alpha > 0.01:
+			# close the rut with a short fade-out
+			_ruts.add_segment(fx.rut_last, w.point if w.contact else fx.rut_last, w.normal, w.width, w.surface.skid_color if w.surface != null else Color(0.15, 0.1, 0.06), fx.rut_alpha, fx.rut_alpha, 0.0)
+		fx.rutting = false
+		return
+	if _ruts == null or not is_instance_valid(_ruts):
+		_ruts = RallyRuts.ensure(self) as RallyRuts
+		if _ruts == null:
+			return
+	var p := w.point
+	if not fx.rutting:
+		fx.rutting = true
+		fx.rut_last = p
+		fx.rut_alpha = 0.0
+		return
+	var d := p.distance_to(fx.rut_last)
+	if d > RallyRuts.SEG_MAX * 2.0:
+		fx.rut_last = p
+		fx.rut_alpha = 0.0
+		return
+	if d < RallyRuts.SEG_MIN:
+		return
+	var a := minf(target, 1.0)
+	_ruts.add_segment(fx.rut_last, p, w.normal, w.width, w.surface.skid_color, minf(target, 1.0), fx.rut_alpha, a)
+	fx.rut_last = p
+	fx.rut_alpha = a
 
 
 func _set_ratio(p: GPUParticles3D, r: float) -> void:
@@ -603,8 +715,21 @@ func _update_water(delta: float) -> void:
 			var p := car.global_position
 			var lvl: float = wld.water_level_at(p.x, p.z)
 			_in_water = lvl > -1e9 and p.y < lvl + 0.05 and car.wheels_on_ground > 0
+		_water_spray = 1.0 if _in_water else 0.45
+		# a ford: the wheels stand in the water even when the body is above it
+		if car.water_depth > 0.12:
+			_in_water = true
 		if _in_water:
 			_splash_wet = 1.0
+		# At night the fen water thrown up is only seen where the lamps catch it: the sky-lit splash thins out by the
+		# clock (the same night curve as the settlements), so a ford at night is not a grey cloud.
+		if _wheels.size() > 0 and _wheels[0].splash != null:
+			var hr := fposmod(Game.get_time_of_day(), 24.0)
+			var night := smoothstep(18.6, 20.4, hr) if hr >= 12.0 else 1.0 - smoothstep(5.2, 6.8, hr)
+			var dens := 1.35 * (1.0 - 0.75 * night)
+			var sm: ShaderMaterial = FxLib.soft_material(&"splash")
+			if absf(float(sm.get_shader_parameter("density")) - dens) > 0.01:
+				sm.set_shader_parameter("density", dens)
 	_splash_wet = maxf(_splash_wet - delta / 40.0, 0.0)
 
 
@@ -620,6 +745,16 @@ static func _dirt_factor(id: StringName) -> float:
 			return 0.35
 		&"snow":
 			return 0.12
+		&"mud":
+			return 2.2
+		&"mud_deep":
+			return 3.2
+		&"gravel_wet":
+			return 1.1
+		&"water_shallow":
+			return 0.0
+		&"planks":
+			return 0.15
 	return 0.5
 
 
@@ -627,15 +762,27 @@ func _update_paint(delta: float) -> void:
 	if _visual == null:
 		return
 	var gain := 0.0
+	var mud_gain := 0.0
 	for w in car.wheels:
 		if w.contact and w.surface != null and not w.surface.paved and not car.rewinding:
-			gain += _dirt_factor(w.surface.id)
-	gain *= 0.25 * DIRT_RATE * clampf(car.speed_ms / 18.0, 0.0, 1.6)
-	var wash := CarController.wetness * 0.012 + (0.2 if _in_water else 0.0)
+			var f := _dirt_factor(w.surface.id)
+			gain += f
+			if _clod_factor(w.surface.id) > 0.0:
+				mud_gain += f
+	var k := 0.25 * DIRT_RATE * clampf(car.speed_ms / 18.0, 0.0, 1.6)
+	gain *= k
+	mud_gain *= k
+	# Water washes the paint: rain slowly, a ford by its depth (the deeper the faster).
+	var wash := CarController.wetness * 0.012 + (0.2 if _in_water else 0.0) + clampf(car.water_depth, 0.0, 0.6) * 0.35 * clampf(car.speed_ms / 6.0, 0.2, 1.0)
 	dirt = clampf(dirt + (gain - wash) * delta, 0.0, 1.0)
+	if gain > 0.0:
+		mud_share = clampf(mud_share + (mud_gain / gain - mud_share) * minf(gain * delta * 6.0 / maxf(dirt, 0.05), 1.0), 0.0, 1.0)
 	if absf(dirt - _dirt_sent) > 0.01:
 		_dirt_sent = dirt
 		_visual.set_dirt(dirt)
+	if absf(mud_share - _mud_sent) > 0.02:
+		_mud_sent = mud_share
+		_visual.set_dirt_color(DIRT_DUST.lerp(DIRT_MUD, mud_share))
 	_wet_timer -= delta
 	if _wet_timer <= 0.0:
 		_wet_timer = 0.5

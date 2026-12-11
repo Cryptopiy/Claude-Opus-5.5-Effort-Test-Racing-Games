@@ -12,6 +12,8 @@ extends Node
 ##   traffic: set_density(v); get_density() -> float (user setting); set_density_cap(v); effective_density();
 ##            active_count() -> int; obstacles_near(pos, radius)
 ##   activities: get_ai_cars(); respawn_override(pos); get_session_id(); cancel_session(reason)
+##   police: get_cars(); in_chase(); blocks(action) -> String; withhold(credits) -> int; save_data(); snapshot()
+##           (scripts/police/police_manager.gd, optional: every caller checks Game.police != null)
 ##   main:  spawn_player_car(index, keep_transform) ; respawn_on_road() ; flip_reset() ; teleport_to(target_dict)
 
 signal car_spawned(car: CarController)
@@ -51,6 +53,7 @@ var city: Node             # scripts/city/city.gd (Velmora: signals, buildings, 
 var traffic: Node
 var pedestrians: Node
 var activities: Node
+var police: Node            # scripts/police/police_manager.gd (patrols, chases, fines); null without it
 var hud: Node
 var camera_rig: Node
 var player_car: CarController
@@ -124,18 +127,20 @@ func current_car_data() -> CarData:
 func spawn_car(index: int, keep_transform := true) -> bool:
 	if index < 0 or index >= car_catalog.size() or main == null:
 		return false
+	if police_refuses(&"car"):
+		return false
 	current_car_index = index
 	main.spawn_player_car(index, keep_transform)
 	return true
 
 
 func respawn() -> void:
-	if main:
+	if main and not police_refuses(&"respawn"):
 		main.respawn_on_road()
 
 
 func flip_reset() -> void:
-	if main:
+	if main and not police_refuses(&"respawn"):
 		main.flip_reset()
 
 
@@ -147,6 +152,8 @@ func repair() -> void:
 
 func teleport(target: String) -> bool:
 	if world == null or main == null:
+		return false
+	if police_refuses(&"teleport"):
 		return false
 	var t := target.to_lower()
 	for d: Dictionary in world.get_teleport_targets():
@@ -357,3 +364,28 @@ func push_overlay(open: bool) -> void:
 
 func is_overlay_open() -> bool:
 	return overlays_open > 0
+
+
+# ----------------------------------------------------------------- police hooks
+
+## Cars driven by the game itself that everything else treats as obstacles: race rivals and police cars.
+func ai_cars() -> Array[CarController]:
+	var out: Array[CarController] = []
+	if activities != null and activities.has_method(&"get_ai_cars"):
+		out.assign(activities.call(&"get_ai_cars"))
+	if police != null and police.has_method(&"get_cars"):
+		out.append_array(police.call(&"get_cars"))
+	return out
+
+
+## True (with a notification) when a running police chase forbids the action: &"rewind", &"teleport", &"car",
+## &"garage", &"event", &"respawn", &"load". Always false without the police subsystem.
+func police_refuses(action: StringName, quiet := false) -> bool:
+	if police == null or not police.has_method(&"blocks"):
+		return false
+	var msg := String(police.call(&"blocks", action))
+	if msg == "":
+		return false
+	if not quiet:
+		notify("Police chase", msg, &"warning")
+	return true

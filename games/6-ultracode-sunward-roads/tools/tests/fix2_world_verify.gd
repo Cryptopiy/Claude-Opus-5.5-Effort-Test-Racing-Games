@@ -247,6 +247,14 @@ func _forest() -> void:
 
 # ------------------------------------------------------------------ p10 River Wend
 
+func _fen_level(p: Vector2) -> float:
+	return w.data.gen.rally.water_level(p.x, p.y) if w.data.gen.rally != null else -INF
+
+
+func _fen_water(p: Vector2, y: float) -> bool:
+	return _fen_level(p) >= y - 0.5
+
+
 func _river() -> void:
 	var gen := w.data.gen
 	var pts := gen._river_pts
@@ -284,13 +292,23 @@ func _river() -> void:
 						worst_step = st
 						worst_at = q
 					prev = h
+				# Ground under the Wend level is fine where a Murkholm Fen stream mouth or pool holds water there at about the
+				# same level (the streams join the Wend at its level): water meets water, nothing hangs over dry ground.
 				var edge := c + nrm * side * 13.0
 				if w.height_at(edge.x, edge.y) < y - 0.5:
-					overhang += 1
+					if _fen_water(edge, y):
+						_log("river: ribbon edge over fen water at %s (Wend %.2f, fen %.2f)" % [str(edge.round()), y, _fen_level(edge)])
+					else:
+						overhang += 1
+						_log("river: ribbon edge overhangs at %s: ground %.2f, water %.2f" % [str(edge.round()), w.height_at(edge.x, edge.y), y])
 				# Natural ground (the valley, without road cuttings) 40 m out.
 				var out := c + nrm * side * 40.0
 				if w.data.gen.natural_height(out.x, out.y) < y - 0.5:
-					perched += 1
+					if _fen_water(out, y):
+						_log("river: low ground 40 m out under fen water at %s (Wend %.2f, fen %.2f)" % [str(out.round()), y, _fen_level(out)])
+					else:
+						perched += 1
+						_log("river: perched at %s: natural ground %.2f, water %.2f" % [str(out.round()), w.data.gen.natural_height(out.x, out.y), y])
 			var bed := w.height_at(c.x, c.y)
 			if bed > y - 0.3:
 				dry_bed += 1

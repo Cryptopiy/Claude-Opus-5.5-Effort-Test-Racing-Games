@@ -52,6 +52,9 @@ static func save_game() -> bool:
 
 ## Loads the save file and puts the saved car back where it was.
 static func load_game() -> bool:
+	# Loading a save is no way out of a police chase.
+	if Game.police_refuses(&"load"):
+		return false
 	if not SaveGame.has_save():
 		return false
 	var d: Dictionary = SaveGame.load_now()
